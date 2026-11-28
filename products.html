@@ -41,11 +41,33 @@ nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
 .badge.bad{background:#F6DAD7;color:var(--bad)}
 dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.55)}
+
+body{padding-bottom:24px}
+#menuBtn{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:0 6px}
+#shade{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25}
+body.menu #shade{display:block}
+#side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:272px;max-width:82vw;background:#fff;transform:translateX(100%);transition:transform .2s;z-index:30;display:flex;flex-direction:column;box-shadow:-4px 0 18px rgba(0,0,0,.2)}
+body.menu #side{transform:none}
+#side .top{background:var(--pri);color:#fff;padding:20px 16px;font-size:26px;font-weight:800}
+#side a,#side button.lnk{display:block;padding:15px 18px;color:var(--ink);text-decoration:none;font-weight:700;border:0;background:none;width:100%;text-align:start;cursor:pointer;border-bottom:1px solid var(--line)}
+#side a.on{background:#E3EFEC;color:var(--pri);box-shadow:inset -4px 0 0 var(--pri)}
+#side .sp{flex:1}
+header .t{font-weight:800;font-size:19px}
+.drop{display:block;border:2px dashed var(--pri);border-radius:12px;padding:26px 12px;text-align:center;color:var(--pri);font-weight:700;cursor:pointer;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+a.chip{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-decoration:none;color:var(--ink)}
+a.chip b{display:block;font-size:20px;color:var(--pri)}
+a.chip span{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
 <div id="toast"></div>
-<header><b>سوا</b><button class="btn ghost" id="bOut" style="color:#fff;border-color:#fff;padding:6px 12px">خروج</button></header>
+<header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">المنتجات والموزعون</span><span style="width:32px"></span></header>
+<div id="shade"></div>
+<aside id="side"><div class="top">سوا</div><a href="home.html">🛒 البيع (الرئيسية)</a><a href="products.html" class="on">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم PDF</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+
 <main>
   <h3 style="margin-top:0">الموزعون</h3>
   <div class="card">
@@ -59,7 +81,6 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <select id="flt" style="margin:0 0 10px"><option value="all">كل الأدوية</option><option value="noexpiry">بدون تاريخ صلاحية</option><option value="soon">قريبة الانتهاء / منتهية</option></select>
   <div id="plist"></div>
 </main>
-<nav><a href="home.html">الرئيسية (البيع)</a><a href="products.html" class="on">المنتجات والأسعار</a></nav>
 
 <dialog id="scanD">
   <div id="reader"></div>
@@ -95,6 +116,11 @@ const firebaseConfig = {
   messagingSenderId: "342178980945",
   appId: "1:342178980945:web:43da9a53cdc089d8044470"
 };
+let _ac = null;
+function unlockAudio() { try { _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === "suspended") _ac.resume(); } catch (_) {} }
+function beep(ok = true) { try { unlockAudio(); const o = _ac.createOscillator(), g = _ac.createGain(); o.type = "square"; o.frequency.value = ok ? 1800 : 300; g.gain.value = 0.15; o.connect(g); g.connect(_ac.destination); o.start(); o.stop(_ac.currentTime + (ok ? 0.12 : 0.35)); } catch (_) {} }
+const toggleMenu = () => document.body.classList.toggle("menu");
+document.getElementById("menuBtn").onclick = toggleMenu; document.getElementById("shade").onclick = toggleMenu;
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getDatabase(app);
 const $ = s => document.querySelector(s);
@@ -166,7 +192,7 @@ async function openScanner() {
   try {
     await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 130 } }, code => {
       if (navigator.vibrate) navigator.vibrate(60);
-      closeScanner(); openProduct(meds.find(m => m.barcode === code) || { barcode: code });
+      beep(true); closeScanner(); openProduct(meds.find(m => m.barcode === code) || { barcode: code });
     }, () => {});
   } catch (e) { closeScanner(); toast("تعذر فتح الكاميرا. اسمح بالكاميرا واستخدم رابط HTTPS."); }
 }
@@ -174,7 +200,7 @@ async function closeScanner() {
   try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {}
   scanner = null; if ($("#scanD").open) $("#scanD").close();
 }
-$("#pScan").onclick = openScanner; $("#scanX").onclick = closeScanner; $("#scanD").addEventListener("cancel", closeScanner);
+$("#pScan").onclick = () => { unlockAudio(); openScanner(); }; $("#scanX").onclick = closeScanner; $("#scanD").addEventListener("cancel", closeScanner);
 
 // ---------- نموذج الدواء ----------
 $("#pNew").onclick = () => openProduct({});
