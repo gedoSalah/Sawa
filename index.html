@@ -1,15 +1,91 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>صفحتي</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | تسجيل الدخول</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+input,button{font:inherit}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+body{padding:40px 18px}
+.box{max-width:420px;margin:auto}
+h1{font-size:44px;color:var(--pri);font-weight:800}
+#err{color:var(--bad);margin-top:10px;font-size:14px;min-height:20px}
+#ok{color:var(--pri);margin-top:6px;font-size:14px}
+.link{background:none;border:0;color:var(--pri);font-weight:700;margin-top:12px;cursor:pointer;padding:0}
+</style>
 </head>
 <body>
+<div class="box">
+  <h1>سوا</h1>
+  <p class="mut">إدارة حسابات الصيدلية والبيع بالباركود</p>
+  <div class="card" style="margin-top:20px">
+    <label>البريد الإلكتروني</label><input id="em" type="email" autocomplete="username">
+    <label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="bIn" style="flex:1">دخول</button>
+      <button class="btn ghost" id="bUp" style="flex:1">حساب جديد</button>
+    </div>
+    <button class="link" id="bReset">نسيت كلمة المرور؟</button>
+    <p id="err"></p><p id="ok"></p>
+  </div>
+</div>
 
-    <h1>مرحباً بك</h1>
-    <p>هذا نص تجريبي داخل الصفحة.</p>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
+const app = initializeApp({
+  apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
+  authDomain: "sawa-farmacy.firebaseapp.com",
+  databaseURL: "https://sawa-farmacy-default-rtdb.firebaseio.com",
+  projectId: "sawa-farmacy",
+  storageBucket: "sawa-farmacy.firebasestorage.app",
+  messagingSenderId: "342178980945",
+  appId: "1:342178980945:web:43da9a53cdc089d8044470"
+});
+const auth = getAuth(app);
+const $ = s => document.querySelector(s);
+const msgs = {
+  "auth/invalid-credential":"البريد أو كلمة المرور غير صحيحة",
+  "auth/invalid-email":"البريد الإلكتروني غير صالح",
+  "auth/email-already-in-use":"هذا البريد مسجل من قبل",
+  "auth/weak-password":"كلمة المرور قصيرة (6 أحرف على الأقل)",
+  "auth/missing-password":"اكتب كلمة المرور",
+  "auth/too-many-requests":"محاولات كثيرة، حاول بعد قليل",
+  "auth/network-request-failed":"لا يوجد اتصال بالإنترنت",
+  "auth/operation-not-allowed":"فعّل Email/Password من Firebase ثم Authentication"
+};
+const show = e => { $("#ok").textContent = ""; $("#err").textContent = msgs[e.code] || ("تعذر التنفيذ: " + e.code); };
+const lock = v => document.querySelectorAll("button").forEach(b => b.disabled = v);
+
+onAuthStateChanged(auth, u => { if (u) location.replace("home.html"); });
+
+async function run(fn) {
+  $("#err").textContent = ""; $("#ok").textContent = "";
+  lock(true);
+  try { await fn(); } catch (e) { show(e); } finally { lock(false); }
+}
+$("#bIn").onclick = () => run(() => signInWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value));
+$("#bUp").onclick = () => run(() => createUserWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value));
+$("#bReset").onclick = () => run(async () => {
+  const em = $("#em").value.trim();
+  if (!em) { $("#err").textContent = "اكتب بريدك أولاً ثم اضغط نسيت كلمة المرور"; return; }
+  await sendPasswordResetEmail(auth, em);
+  $("#ok").textContent = "أُرسل رابط إعادة التعيين إلى بريدك";
+});
+</script>
 </body>
 </html>
