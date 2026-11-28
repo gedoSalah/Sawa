@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>سوا | البيع والرئيسية</title>
+<title>سوا | البيع</title>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
@@ -41,12 +41,49 @@ nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
 .badge.bad{background:#F6DAD7;color:var(--bad)}
 dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.55)}
+
+body{padding-bottom:24px}
+#menuBtn{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:0 6px}
+#shade{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25}
+body.menu #shade{display:block}
+#side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:272px;max-width:82vw;background:#fff;transform:translateX(100%);transition:transform .2s;z-index:30;display:flex;flex-direction:column;box-shadow:-4px 0 18px rgba(0,0,0,.2)}
+body.menu #side{transform:none}
+#side .top{background:var(--pri);color:#fff;padding:20px 16px;font-size:26px;font-weight:800}
+#side a,#side button.lnk{display:block;padding:15px 18px;color:var(--ink);text-decoration:none;font-weight:700;border:0;background:none;width:100%;text-align:start;cursor:pointer;border-bottom:1px solid var(--line)}
+#side a.on{background:#E3EFEC;color:var(--pri);box-shadow:inset -4px 0 0 var(--pri)}
+#side .sp{flex:1}
+header .t{font-weight:800;font-size:19px}
+.drop{display:block;border:2px dashed var(--pri);border-radius:12px;padding:26px 12px;text-align:center;color:var(--pri);font-weight:700;cursor:pointer;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+a.chip{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-decoration:none;color:var(--ink)}
+a.chip b{display:block;font-size:20px;color:var(--pri)}
+a.chip span{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
 <div id="toast"></div>
-<header><b>سوا</b><button class="btn ghost" id="bOut" style="color:#fff;border-color:#fff;padding:6px 12px">خروج</button></header>
+<header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">البيع</span><span style="width:32px"></span></header>
+<div id="shade"></div>
+<aside id="side"><div class="top">سوا</div><a href="home.html" class="on">🛒 البيع (الرئيسية)</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم PDF</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+
 <main>
+
+  <div class="two" style="margin-bottom:8px">
+    <div class="card stat" style="margin:0"><div class="mut">مبيعات اليوم</div><div class="n" id="sToday">—</div></div>
+    <div class="card stat" style="margin:0"><div class="mut">أرباح اليوم</div><div class="n" id="pToday">—</div></div>
+    <div class="card stat" style="margin:0"><div class="mut">مبيعات الشهر</div><div class="n" id="sMonth">—</div></div>
+    <div class="card stat" style="margin:0"><div class="mut">أرباح الشهر</div><div class="n" id="pMonth">—</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px">
+    <a class="chip" href="products.html"><b id="nMeds">0</b><span>الأدوية</span></a>
+    <a class="chip" href="products.html"><b id="nSups">0</b><span>الموزعون</span></a>
+    <a class="chip" href="records.html#expiry"><b id="nExp">0</b><span>قاربت تنتهي</span></a>
+  </div>
+  <p class="mut" style="margin-bottom:6px">الربح يُحسب للأدوية المسجل لها سعر شراء. <span id="costNote"></span></p>
+
+  <h3>البيع</h3>
   <div class="two">
     <button class="btn ghost big" id="bSearch">🔍 بحث يدوي</button>
     <button class="btn scan big" id="bScan">📷 باركود</button>
@@ -60,39 +97,15 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
     <p class="mut" style="margin:8px 0">وجّه الكاميرا نحو الباركود. تبقى مفتوحة لتمسح عدة أدوية.</p>
     <button class="btn ghost" id="bStop" style="width:100%">إغلاق الكاميرا</button>
   </div>
-
-  <h3>السلة</h3>
-  <div id="cart"></div>
+  <div id="cart" style="margin-top:8px"></div>
   <div class="card row"><div><div class="mut">الإجمالي</div><div class="price" style="font-size:26px" id="tot">0</div></div><button class="btn big" id="pay">إتمام البيع</button></div>
 
-  <h3>ملخص</h3>
-  <div class="two">
-    <div class="card stat"><div class="mut">مبيعات اليوم</div><div class="n" id="sToday">—</div></div>
-    <div class="card stat"><div class="mut">أرباح اليوم</div><div class="n" id="pToday">—</div></div>
-    <div class="card stat"><div class="mut">أرباح الشهر</div><div class="n" id="pMonth">—</div></div>
-    <div class="card stat"><div class="mut">فواتير اليوم</div><div class="n" id="cToday">—</div></div>
-  </div>
-  <p class="mut">الربح يُحسب للأدوية المسجل لها سعر شراء فقط. <span id="costNote"></span></p>
-
-  <h3>آخر العمليات</h3>
-  <div id="recent"><p class="mut">جارٍ التحميل...</p></div>
-
-  <h3>أدوية قربت تنتهي</h3>
-  <div id="expiring"></div>
-
-  <h3>أدوية بلا تاريخ صلاحية <span class="badge warn" id="noExpN">0</span></h3>
-  <div id="noExp"></div>
-
-  <h3>الموزعون <span class="badge" id="supN">0</span></h3>
-  <div id="sups"></div>
 </main>
-<nav><a href="home.html" class="on">الرئيسية (البيع)</a><a href="products.html">المنتجات والأسعار</a></nav>
-
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getDatabase, ref, onValue, push, query, orderByChild, startAt, limitToLast, runTransaction } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { getDatabase, ref, onValue, push, query, orderByChild, startAt, runTransaction } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
@@ -109,25 +122,43 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n || 0).toLocaleString("en");
 const CURRENCY = "SDG", EXPIRY_DAYS = 90;
-const toast = m => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2600); };
+const toast = m => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2800); };
 const fail = e => toast("تعذر تحميل البيانات: " + (e.code || e.message));
 const list = s => Object.entries(s.val() || {}).map(([id, v]) => ({ id, ...v }));
-
-let base = null, meds = [], sups = [], monthSales = [], recent = [], cart = [], scanner = null, busy = false;
 const today0 = new Date().setHours(0, 0, 0, 0);
 const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 864e5);
-
+const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 $("#bOut").onclick = () => signOut(auth);
+let _ac = null;
+function unlockAudio() { try { _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === "suspended") _ac.resume(); } catch (_) {} }
+function beep(ok = true) { try { unlockAudio(); const o = _ac.createOscillator(), g = _ac.createGain(); o.type = "square"; o.frequency.value = ok ? 1800 : 300; g.gain.value = 0.15; o.connect(g); g.connect(_ac.destination); o.start(); o.stop(_ac.currentTime + (ok ? 0.12 : 0.35)); } catch (_) {} }
+const toggleMenu = () => document.body.classList.toggle("menu");
+document.getElementById("menuBtn").onclick = toggleMenu; document.getElementById("shade").onclick = toggleMenu;
 
+
+let base = null, meds = [], sups = [], monthSales = [], cart = [], scanner = null, busy = false;
 onAuthStateChanged(auth, u => {
   if (!u) { location.replace("index.html"); return; }
   base = "pharmacies/" + u.uid;
   const d = new Date(); const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-  onValue(ref(db, base + "/medicines"), s => { meds = list(s); renderSearch(); renderCart(); renderAlerts(); renderSups(); }, fail);
-  onValue(ref(db, base + "/suppliers"), s => { sups = list(s); renderSups(); }, fail);
+  onValue(ref(db, base + "/medicines"), s => { meds = list(s); renderSearch(); renderCart(); renderStats(); }, fail);
+  onValue(ref(db, base + "/suppliers"), s => { sups = list(s); renderStats(); }, fail);
   onValue(query(ref(db, base + "/sales"), orderByChild("createdAt"), startAt(monthStart)), s => { monthSales = list(s); renderStats(); }, fail);
-  onValue(query(ref(db, base + "/sales"), orderByChild("createdAt"), limitToLast(8)), s => { recent = list(s).sort((a, b) => b.createdAt - a.createdAt); renderRecent(); }, fail);
 });
+
+function renderStats() {
+  const td = monthSales.filter(s => s.createdAt >= today0);
+  const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
+  $("#sToday").textContent = fmt(sum(td, "total")) + " " + CURRENCY;
+  $("#pToday").textContent = fmt(sum(td, "profit")) + " " + CURRENCY;
+  $("#sMonth").textContent = fmt(sum(monthSales, "total")) + " " + CURRENCY;
+  $("#pMonth").textContent = fmt(sum(monthSales, "profit")) + " " + CURRENCY;
+  $("#nMeds").textContent = fmt(meds.length); $("#nSups").textContent = fmt(sups.length);
+  $("#nExp").textContent = fmt(meds.filter(m => m.expiry && daysLeft(m) <= EXPIRY_DAYS).length);
+  const miss = monthSales.filter(s => s.costMissing).length;
+  $("#costNote").textContent = miss ? `(${miss} فاتورة هذا الشهر فيها أدوية بلا سعر شراء)` : "";
+}
 
 // ---------- بحث يدوي ----------
 $("#bSearch").onclick = () => { $("#searchPanel").classList.toggle("hide"); if (!$("#searchPanel").classList.contains("hide")) $("#q").focus(); };
@@ -143,7 +174,7 @@ function renderSearch() {
 $("#results").onclick = e => { const c = e.target.closest("[data-id]"); if (c) addToCart(meds.find(m => m.id === c.dataset.id)); };
 
 // ---------- الباركود (داخل نفس الصفحة) ----------
-$("#bScan").onclick = () => scanner ? stopScan() : startScan();
+$("#bScan").onclick = () => { unlockAudio(); scanner ? stopScan() : startScan(); };
 $("#bStop").onclick = stopScan;
 async function startScan() {
   $("#scanPanel").classList.remove("hide");
@@ -163,8 +194,8 @@ async function stopScan() {
 }
 function addByCode(code) {
   const m = meds.find(x => x.barcode === code);
-  if (!m) { toast("باركود غير مسجل: " + code); setTimeout(() => { if (confirm("هذا الباركود غير مسجل. فتح صفحة التسجيل؟")) location.href = "products.html?barcode=" + encodeURIComponent(code); }, 300); return; }
-  addToCart(m);
+  if (!m) { beep(false); toast("باركود غير مسجل: " + code); setTimeout(() => { if (confirm("هذا الباركود غير مسجل. فتح صفحة التسجيل؟")) location.href = "products.html?barcode=" + encodeURIComponent(code); }, 300); return; }
+  beep(true); addToCart(m);
 }
 
 // ---------- السلة والبيع ----------
@@ -206,45 +237,14 @@ $("#pay").onclick = async () => {
     const total = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
     const profit = lines.filter(l => l.unitCost != null).reduce((s, l) => s + (l.unitPrice - l.unitCost) * l.qty, 0);
     await push(ref(db, base + "/sales"), { lines, total, profit, costMissing: lines.some(l => l.unitCost == null), currency: CURRENCY, createdAt: Date.now() });
-    cart = []; toast("تم البيع: " + fmt(total) + " " + CURRENCY);
+    cart = []; beep(true); toast("تم البيع: " + fmt(total) + " " + CURRENCY);
   } catch (e) {
     for (const i of done) await runTransaction(ref(db, `${base}/medicines/${i.id}/stock`), cur => (cur || 0) + i.qty).catch(() => {});
     toast(e.message || "تعذر إتمام البيع، لم يُخصم شيء");
   } finally { busy = false; renderCart(); }
 };
-
-// ---------- الملخص والتنبيهات ----------
-function renderStats() {
-  const td = monthSales.filter(s => s.createdAt >= today0);
-  const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
-  $("#sToday").textContent = fmt(sum(td, "total")) + " " + CURRENCY;
-  $("#pToday").textContent = fmt(sum(td, "profit")) + " " + CURRENCY;
-  $("#pMonth").textContent = fmt(sum(monthSales, "profit")) + " " + CURRENCY;
-  $("#cToday").textContent = fmt(td.length);
-  const miss = monthSales.filter(s => s.costMissing).length;
-  $("#costNote").textContent = miss ? `(${miss} فاتورة هذا الشهر فيها أدوية بلا سعر شراء)` : "";
-}
-function renderRecent() {
-  $("#recent").innerHTML = recent.length ? recent.map(x => `<div class="card"><div class="row"><b class="price">${fmt(x.total)} ${esc(x.currency || CURRENCY)}</b><span class="mut">${esc(new Date(x.createdAt).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" }))}</span></div><div class="mut">${(x.lines || []).map(l => esc(l.name) + " ×" + l.qty).join("، ")}</div></div>`).join("")
-    : '<p class="mut">لا توجد عمليات بعد.</p>';
-}
-function renderAlerts() {
-  const ex = meds.filter(m => m.expiry && daysLeft(m) <= EXPIRY_DAYS).sort((a, b) => daysLeft(a) - daysLeft(b));
-  $("#expiring").innerHTML = ex.length ? ex.map(m => { const d = daysLeft(m);
-    return `<div class="card row"><div><b>${esc(m.name)}</b><div class="mut">المخزون ${fmt(m.stock)} · ${esc(m.expiry)}</div></div><span class="badge ${d < 0 ? "bad" : "warn"}">${d < 0 ? "منتهٍ منذ " + (-d) + " يوم" : "باقي " + d + " يوم"}</span></div>`; }).join("")
-    : `<p class="mut">لا أدوية تنتهي خلال ${EXPIRY_DAYS} يوماً.</p>`;
-  const no = meds.filter(m => !m.expiry);
-  $("#noExpN").textContent = no.length;
-  $("#noExp").innerHTML = no.length ? no.slice(0, 8).map(m => `<div class="card row"><b>${esc(m.name)}</b><a class="btn ghost" style="padding:6px 12px" href="products.html?edit=${esc(m.id)}">أضف التاريخ</a></div>`).join("")
-    + (no.length > 8 ? `<a class="btn ghost" style="width:100%" href="products.html?filter=noexpiry">عرض الكل (${no.length})</a>` : "")
-    : '<p class="mut">كل الأدوية لها تاريخ صلاحية.</p>';
-}
-function renderSups() {
-  $("#supN").textContent = sups.length;
-  $("#sups").innerHTML = sups.length ? sups.map(s => `<div class="card row"><b>${esc(s.name)}</b><span class="mut">${meds.filter(m => m.supplierId === s.id).length} دواء</span></div>`).join("")
-    : '<p class="mut">لا موزعين بعد. أضفهم من صفحة المنتجات والأسعار.</p>';
-}
 renderCart();
+
 </script>
 </body>
 </html>
