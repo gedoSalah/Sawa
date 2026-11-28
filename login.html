@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | تسجيل الدخول</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding-bottom:78px}
+input,button,select{font:inherit}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;color:var(--ink)}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn.scan{background:var(--acc);color:#2b1b00}
+.btn.bad{background:var(--bad)}
+.btn.big{font-size:17px;padding:16px}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+.hide{display:none!important}
+h3{margin:18px 0 8px;font-size:17px}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:22px;font-weight:800;letter-spacing:.5px}
+main{padding:14px;max-width:760px;margin:auto}
+nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav a{flex:1;text-align:center;padding:14px 4px;font-weight:700;color:var(--mut);text-decoration:none}
+nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+#toast{position:fixed;top:70px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:50;display:none}
+#reader{width:100%;min-height:240px;background:#000;border-radius:10px;overflow:hidden}
+.qty{display:flex;gap:6px;align-items:center}
+.qty button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:18px}
+.stat .n{font-size:24px;font-weight:800;color:var(--pri)}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#E3EFEC;color:var(--pri);margin-inline-start:4px}
+.badge.warn{background:#FBEBCF;color:#7a4d00}
+.badge.bad{background:#F6DAD7;color:var(--bad)}
+dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+
+body{padding-bottom:24px}
+#menuBtn{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:0 6px}
+#shade{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25}
+body.menu #shade{display:block}
+#side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:272px;max-width:82vw;background:#fff;transform:translateX(100%);transition:transform .2s;z-index:30;display:flex;flex-direction:column;box-shadow:-4px 0 18px rgba(0,0,0,.2)}
+body.menu #side{transform:none}
+#side .top{background:var(--pri);color:#fff;padding:20px 16px;font-size:26px;font-weight:800}
+#side a,#side button.lnk{display:block;padding:15px 18px;color:var(--ink);text-decoration:none;font-weight:700;border:0;background:none;width:100%;text-align:start;cursor:pointer;border-bottom:1px solid var(--line)}
+#side a.on{background:#E3EFEC;color:var(--pri);box-shadow:inset -4px 0 0 var(--pri)}
+#side .sp{flex:1}
+header .t{font-weight:800;font-size:19px}
+.drop{display:block;border:2px dashed var(--pri);border-radius:12px;padding:26px 12px;text-align:center;color:var(--pri);font-weight:700;cursor:pointer;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+a.chip{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-decoration:none;color:var(--ink)}
+a.chip b{display:block;font-size:20px;color:var(--pri)}
+a.chip span{font-size:13px;color:var(--mut)}
+
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;padding:10px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.warnbox{background:#FBEBCF;color:#6b4300;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
+.warnbox a{color:var(--pri);font-weight:700}
+.stat .n small{font-size:13px;color:var(--mut);font-weight:500}
+body{padding:40px 18px}.box{max-width:420px;margin:auto}h1{font-size:46px;color:var(--pri);font-weight:800}#err{color:var(--bad);margin-top:10px;font-size:14px;min-height:20px}#ok{color:var(--pri);font-size:14px}.link{background:none;border:0;color:var(--pri);font-weight:700;margin-top:12px;cursor:pointer;padding:0}</style>
+</head>
+<body>
+<div class="box"><h1>سوا</h1><p class="mut">إدارة حسابات الصيدلية والبيع بالباركود</p>
+<div class="card" style="margin-top:20px">
+<div class="seg"><button id="tIn" class="on">دخول</button><button id="tUp">حساب جديد</button></div>
+<div id="nameBox" class="hide"><label>اسمك بالإنجليزية (مطلوب)</label><input id="nm" placeholder="Ahmed Ali" dir="ltr" autocomplete="name"><p class="mut" style="margin-top:4px">اكتب اسمك <b>بالأحرف الإنجليزية</b>. تؤخذ أول 3 أحرف منه لتبدأ بها أرقام فواتيرك، مثل <b dir="ltr">AHM-0001</b>.</p></div>
+<label>البريد الإلكتروني</label><input id="em" type="email" autocomplete="username" dir="ltr">
+<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr">
+<button class="btn" id="go" style="width:100%;margin-top:16px">دخول</button>
+<button class="link" id="bReset">نسيت كلمة المرور؟</button>
+<p id="err"></p><p id="ok"></p></div></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
+  authDomain: "sawa-farmacy.firebaseapp.com",
+  databaseURL: "https://sawa-farmacy-default-rtdb.firebaseio.com",
+  projectId: "sawa-farmacy",
+  storageBucket: "sawa-farmacy.firebasestorage.app",
+  messagingSenderId: "342178980945",
+  appId: "1:342178980945:web:43da9a53cdc089d8044470"
+};
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getDatabase(app);
+const $ = s => document.querySelector(s);
+const msgs = { "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة", "auth/invalid-email": "البريد الإلكتروني غير صالح", "auth/email-already-in-use": "هذا البريد مسجل من قبل", "auth/weak-password": "كلمة المرور قصيرة (6 أحرف على الأقل)", "auth/missing-password": "اكتب كلمة المرور", "auth/too-many-requests": "محاولات كثيرة، حاول بعد قليل", "auth/network-request-failed": "لا يوجد اتصال بالإنترنت", "auth/operation-not-allowed": "فعّل Email/Password من Firebase ثم Authentication" };
+let mode = "in", signingUp = false;
+const setMode = m => { mode = m; $("#tIn").classList.toggle("on", m === "in"); $("#tUp").classList.toggle("on", m === "up"); $("#nameBox").classList.toggle("hide", m === "in"); $("#go").textContent = m === "in" ? "دخول" : "إنشاء الحساب"; $("#err").textContent = ""; };
+$("#tIn").onclick = () => setMode("in"); $("#tUp").onclick = () => setMode("up");
+onAuthStateChanged(auth, u => { if (u && !signingUp) location.replace("index.html"); });
+$("#go").onclick = async () => {
+  $("#err").textContent = ""; $("#ok").textContent = "";
+  const em = $("#em").value.trim(), pw = $("#pw").value;
+  try {
+    if (mode === "in") { await signInWithEmailAndPassword(auth, em, pw); return; }
+    const name = $("#nm").value.trim(), letters = name.replace(/[^A-Za-z]/g, "");
+    if (!/^[A-Za-z][A-Za-z .'-]*$/.test(name) || letters.length < 3) { $("#err").textContent = "اكتب اسمك بالأحرف الإنجليزية فقط (3 أحرف على الأقل)، مثل: Ahmed"; return; }
+    signingUp = true;
+    const c = await createUserWithEmailAndPassword(auth, em, pw);
+    try { await set(ref(db, "pharmacies/" + c.user.uid + "/profile"), { name, prefix: letters.slice(0, 3).toUpperCase(), createdAt: Date.now() }); } catch (_) {}
+    location.replace("index.html");
+  } catch (e) { signingUp = false; $("#err").textContent = msgs[e.code] || ("تعذر التنفيذ: " + e.code); }
+};
+$("#bReset").onclick = async () => {
+  const em = $("#em").value.trim(); if (!em) { $("#err").textContent = "اكتب بريدك أولاً"; return; }
+  try { await sendPasswordResetEmail(auth, em); $("#ok").textContent = "أُرسل رابط إعادة التعيين إلى بريدك"; } catch (e) { $("#err").textContent = msgs[e.code] || e.code; }
+};
+</script>
+</body>
+</html>
