@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | السجلات</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding-bottom:78px}
+input,button,select{font:inherit}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;color:var(--ink)}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn.scan{background:var(--acc);color:#2b1b00}
+.btn.bad{background:var(--bad)}
+.btn.big{font-size:17px;padding:16px}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+.hide{display:none!important}
+h3{margin:18px 0 8px;font-size:17px}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:22px;font-weight:800;letter-spacing:.5px}
+main{padding:14px;max-width:760px;margin:auto}
+nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav a{flex:1;text-align:center;padding:14px 4px;font-weight:700;color:var(--mut);text-decoration:none}
+nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+#toast{position:fixed;top:70px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:50;display:none}
+#reader{width:100%;min-height:240px;background:#000;border-radius:10px;overflow:hidden}
+.qty{display:flex;gap:6px;align-items:center}
+.qty button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:18px}
+.stat .n{font-size:24px;font-weight:800;color:var(--pri)}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#E3EFEC;color:var(--pri);margin-inline-start:4px}
+.badge.warn{background:#FBEBCF;color:#7a4d00}
+.badge.bad{background:#F6DAD7;color:var(--bad)}
+dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+
+body{padding-bottom:24px}
+#menuBtn{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:0 6px}
+#shade{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25}
+body.menu #shade{display:block}
+#side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:272px;max-width:82vw;background:#fff;transform:translateX(100%);transition:transform .2s;z-index:30;display:flex;flex-direction:column;box-shadow:-4px 0 18px rgba(0,0,0,.2)}
+body.menu #side{transform:none}
+#side .top{background:var(--pri);color:#fff;padding:20px 16px;font-size:26px;font-weight:800}
+#side a,#side button.lnk{display:block;padding:15px 18px;color:var(--ink);text-decoration:none;font-weight:700;border:0;background:none;width:100%;text-align:start;cursor:pointer;border-bottom:1px solid var(--line)}
+#side a.on{background:#E3EFEC;color:var(--pri);box-shadow:inset -4px 0 0 var(--pri)}
+#side .sp{flex:1}
+header .t{font-weight:800;font-size:19px}
+.drop{display:block;border:2px dashed var(--pri);border-radius:12px;padding:26px 12px;text-align:center;color:var(--pri);font-weight:700;cursor:pointer;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+a.chip{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-decoration:none;color:var(--ink)}
+a.chip b{display:block;font-size:20px;color:var(--pri)}
+a.chip span{font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">السجلات</span><span style="width:32px"></span></header>
+<div id="shade"></div>
+<aside id="side"><div class="top">سوا</div><a href="home.html">🛒 البيع (الرئيسية)</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم PDF</a><a href="records.html" class="on">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+
+<main>
+
+  <div class="tabs"><button data-t="inv" class="on">الفواتير</button><button data-t="price">تغييرات الأسعار</button><button data-t="expiry">الصلاحية</button></div>
+  <section id="t-inv">
+    <div class="row" style="margin-bottom:8px"><input type="date" id="dfilter" style="margin:0"><button class="btn ghost" id="dclear">كل التواريخ</button></div>
+    <div class="card row"><span class="mut" id="invSum"></span></div>
+    <div id="invList"></div>
+  </section>
+  <section id="t-price" class="hide"><div id="priceList"></div></section>
+  <section id="t-expiry" class="hide">
+    <h3 style="margin-top:0">قاربت تنتهي أو منتهية</h3><div id="expiring"></div>
+    <h3>بلا تاريخ صلاحية <span class="badge warn" id="noExpN">0</span></h3><div id="noExp"></div>
+  </section>
+
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getDatabase, ref, onValue, query, orderByChild, limitToLast } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
+  authDomain: "sawa-farmacy.firebaseapp.com",
+  databaseURL: "https://sawa-farmacy-default-rtdb.firebaseio.com",
+  projectId: "sawa-farmacy",
+  storageBucket: "sawa-farmacy.firebasestorage.app",
+  messagingSenderId: "342178980945",
+  appId: "1:342178980945:web:43da9a53cdc089d8044470"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app), db = getDatabase(app);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en");
+const CURRENCY = "SDG", EXPIRY_DAYS = 90;
+const toast = m => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2800); };
+const fail = e => toast("تعذر تحميل البيانات: " + (e.code || e.message));
+const list = s => Object.entries(s.val() || {}).map(([id, v]) => ({ id, ...v }));
+const today0 = new Date().setHours(0, 0, 0, 0);
+const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 864e5);
+const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+$("#bOut").onclick = () => signOut(auth);
+let _ac = null;
+function unlockAudio() { try { _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === "suspended") _ac.resume(); } catch (_) {} }
+function beep(ok = true) { try { unlockAudio(); const o = _ac.createOscillator(), g = _ac.createGain(); o.type = "square"; o.frequency.value = ok ? 1800 : 300; g.gain.value = 0.15; o.connect(g); g.connect(_ac.destination); o.start(); o.stop(_ac.currentTime + (ok ? 0.12 : 0.35)); } catch (_) {} }
+const toggleMenu = () => document.body.classList.toggle("menu");
+document.getElementById("menuBtn").onclick = toggleMenu; document.getElementById("shade").onclick = toggleMenu;
+
+
+let base = null, meds = [], sales = [], hist = [];
+function showTab(t) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  ["inv", "price", "expiry"].forEach(x => $("#t-" + x).classList.toggle("hide", x !== t));
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.t));
+if (location.hash === "#expiry") showTab("expiry");
+
+onAuthStateChanged(auth, u => {
+  if (!u) { location.replace("index.html"); return; }
+  base = "pharmacies/" + u.uid;
+  onValue(query(ref(db, base + "/sales"), orderByChild("createdAt"), limitToLast(300)), s => { sales = list(s).sort((a, b) => b.createdAt - a.createdAt); renderInv(); }, fail);
+  onValue(query(ref(db, base + "/salePriceHistory"), orderByChild("changedAt"), limitToLast(300)), s => { hist = list(s).sort((a, b) => b.changedAt - a.changedAt); renderHist(); }, fail);
+  onValue(ref(db, base + "/medicines"), s => { meds = list(s); renderExpiry(); }, fail);
+});
+$("#dfilter").onchange = renderInv; $("#dclear").onclick = () => { $("#dfilter").value = ""; renderInv(); };
+function renderInv() {
+  const f = $("#dfilter").value; let r = sales;
+  if (f) { const a = new Date(f + "T00:00:00").getTime(); r = sales.filter(s => s.createdAt >= a && s.createdAt < a + 864e5); }
+  $("#invSum").textContent = `${r.length} فاتورة · الإجمالي ${fmt(r.reduce((t, x) => t + (x.total || 0), 0))} ${CURRENCY}`;
+  $("#invList").innerHTML = r.length ? r.map(x => `<div class="card">
+    <div class="row"><b>فاتورة #${esc(x.id.slice(-5).toUpperCase())}</b><b class="price">${fmt(x.total)} ${esc(x.currency || CURRENCY)}</b></div>
+    <div class="mut">${esc(dateAr(x.createdAt))} · ${esc(timeAr(x.createdAt))}</div>
+    <div style="margin-top:6px">${(x.lines || []).map(l => `<div class="row mut"><span>${esc(l.name)} × ${l.qty}</span><span>${fmt(l.unitPrice * l.qty)}</span></div>`).join("")}</div>
+    ${x.profit ? `<div class="mut" style="margin-top:4px">الربح: ${fmt(x.profit)}${x.costMissing ? " (جزئي)" : ""}</div>` : ""}</div>`).join("")
+    : '<p class="mut" style="text-align:center;padding:24px">لا توجد فواتير.</p>';
+}
+function renderHist() {
+  $("#priceList").innerHTML = hist.length ? hist.map(h => `<div class="card"><div class="row"><b>${esc(h.name)}</b><span class="price">${h.previousPrice == null ? "جديد" : fmt(h.previousPrice)} ← ${fmt(h.newPrice)}</span></div>
+    <div class="mut">${esc(h.reason || "")}</div><div class="mut">${esc(dateAr(h.changedAt))} · ${esc(timeAr(h.changedAt))}</div></div>`).join("")
+    : '<p class="mut" style="text-align:center;padding:24px">لا توجد تغييرات أسعار.</p>';
+}
+function renderExpiry() {
+  const ex = meds.filter(m => m.expiry && daysLeft(m) <= EXPIRY_DAYS).sort((a, b) => daysLeft(a) - daysLeft(b));
+  $("#expiring").innerHTML = ex.length ? ex.map(m => { const d = daysLeft(m);
+    return `<div class="card row"><div><b>${esc(m.name)}</b><div class="mut">المخزون ${fmt(m.stock)} · ${esc(m.expiry)}</div></div><span class="badge ${d < 0 ? "bad" : "warn"}">${d < 0 ? "منتهٍ منذ " + (-d) + " يوم" : "باقي " + d + " يوم"}</span></div>`; }).join("")
+    : `<p class="mut">لا أدوية تنتهي خلال ${EXPIRY_DAYS} يوماً.</p>`;
+  const no = meds.filter(m => !m.expiry);
+  $("#noExpN").textContent = no.length;
+  $("#noExp").innerHTML = no.length ? no.map(m => `<div class="card row"><b>${esc(m.name)}</b><a class="btn ghost" style="padding:6px 12px" href="products.html?edit=${esc(m.id)}">أضف التاريخ</a></div>`).join("") : '<p class="mut">كل الأدوية لها تاريخ صلاحية.</p>';
+}
+
+</script>
+</body>
+</html>
