@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>سوا | استيراد قوائم PDF</title>
+<title>سوا | استيراد قوائم الأسعار</title>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
@@ -60,29 +60,45 @@ header .t{font-weight:800;font-size:19px}
 a.chip{display:block;text-align:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 4px;text-decoration:none;color:var(--ink)}
 a.chip b{display:block;font-size:20px;color:var(--pri)}
 a.chip span{font-size:13px;color:var(--mut)}
+
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;padding:10px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer}
+.seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.warnbox{background:#FBEBCF;color:#6b4300;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
+.warnbox a{color:var(--pri);font-weight:700}
+.stat .n small{font-size:13px;color:var(--mut);font-weight:500}
 </style>
 </head>
 <body>
 <div id="toast"></div>
-<header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">استيراد قوائم PDF</span><span style="width:32px"></span></header>
+<header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">سوا · استيراد قوائم الأسعار</span><span style="width:32px"></span></header>
 <div id="shade"></div>
-<aside id="side"><div class="top">سوا</div><a href="home.html">🛒 البيع (الرئيسية)</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html" class="on">📄 استيراد قوائم PDF</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
-
+<aside id="side"><div class="top">سوا</div><a href="index.html">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html" class="on">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
 <main>
 
   <div class="card">
-    <b>ربط الذكاء الاصطناعي (Groq)</b>
-    <label>رابط Cloudflare Worker</label>
+    <b>ربط الذكاء الاصطناعي (Groq عبر Cloudflare)</b>
+    <label>رابط Worker</label>
     <input id="wUrl" placeholder="https://sawa-groq.اسمك.workers.dev" dir="ltr">
-    <div class="row" style="margin-top:8px"><button class="btn" id="wSave" style="flex:1">حفظ</button><button class="btn ghost" id="wTest" style="flex:1">اختبار الاتصال</button></div>
-    <p class="mut" id="wMsg" style="margin-top:8px">بدون الرابط يقرأ البرنامج الملفات ويعرض الصفوف فقط، ولا يحلل الأسعار.</p>
+    <div class="row" style="margin-top:8px"><button class="btn" id="wSave" style="flex:1">حفظ</button><button class="btn ghost" id="wTest" style="flex:1">اختبار</button></div>
+    <p class="mut" id="wMsg" style="margin-top:8px"></p>
+    <label>السعر المعتمد من القوائم</label>
+    <select id="ptype"><option value="wholesale">سعر الجملة (سعر الشراء)</option><option value="retail">سعر التجزئة</option></select>
   </div>
 
-  <label class="drop" for="files">📄 اضغط لاختيار ملفات PDF (يمكن اختيار عدة ملفات)</label>
+  <label class="drop" for="files">📄 اضغط لاختيار ملفات PDF (عدة ملفات دفعة واحدة)</label>
   <input type="file" id="files" accept="application/pdf" multiple hidden>
   <div id="fileList" style="margin-top:12px"></div>
-  <button class="btn big hide" id="aiAll" style="width:100%;margin-bottom:10px">🤖 تحليل كل الملفات بالذكاء الاصطناعي</button>
-  <div id="results"></div>
+  <button class="btn scan big" id="update" style="width:100%;margin-bottom:10px" disabled>🔄 تحديث الأسعار</button>
+  <div id="report"></div>
+
+  <h3>إضافة سعر يدوي صغير</h3>
+  <div class="card">
+    <label style="margin-top:0">الدواء</label><select id="mMed"></select>
+    <label>سعر الشراء من الموزع</label><input id="mPrice" type="number" inputmode="decimal" min="0">
+    <label>اسم الموزع (اختياري)</label><input id="mSup">
+    <button class="btn" id="mAdd" style="width:100%;margin-top:12px">اعتماد السعر</button>
+  </div>
 
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -104,78 +120,99 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getDatabase(app);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt = n => Number(n || 0).toLocaleString("en");
-const CURRENCY = "SDG", EXPIRY_DAYS = 90;
-const toast = m => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2800); };
+const fmt = n => Number(n || 0).toLocaleString("en", { maximumFractionDigits: 2 });
+const CURRENCY = "SDG", EXPIRY_DAYS = 90, LS_URL = "sawa_worker_url";
+const toast = m => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 3200); };
 const fail = e => toast("تعذر تحميل البيانات: " + (e.code || e.message));
 const list = s => Object.entries(s.val() || {}).map(([id, v]) => ({ id, ...v }));
 const today0 = new Date().setHours(0, 0, 0, 0);
 const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 864e5);
 const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const r2 = n => Math.round(n * 100) / 100;
+const wUrl = () => { try { return localStorage.getItem(LS_URL) || ""; } catch (_) { return ""; } };
 $("#bOut").onclick = () => signOut(auth);
-let _ac = null;
-function unlockAudio() { try { _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === "suspended") _ac.resume(); } catch (_) {} }
-function beep(ok = true) { try { unlockAudio(); const o = _ac.createOscillator(), g = _ac.createGain(); o.type = "square"; o.frequency.value = ok ? 1800 : 300; g.gain.value = 0.15; o.connect(g); g.connect(_ac.destination); o.start(); o.stop(_ac.currentTime + (ok ? 0.12 : 0.35)); } catch (_) {} }
 const toggleMenu = () => document.body.classList.toggle("menu");
-document.getElementById("menuBtn").onclick = toggleMenu; document.getElementById("shade").onclick = toggleMenu;
+$("#menuBtn").onclick = toggleMenu; $("#shade").onclick = toggleMenu;
+
+// ---------- الأصوات ----------
+let _ac = null;
+const AC = () => { try { _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === "suspended") _ac.resume(); return _ac; } catch (_) { return null; } };
+const unlockAudio = () => AC();
+function tone(f, t0, d, type = "square", v = 0.15) {
+  const a = AC(); if (!a) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const beep = ok => ok === false ? tone(300, 0, 0.35, "sawtooth") : tone(1800, 0, 0.12);            // قراءة باركود
+const bitbit = () => { tone(1000, 0, 0.06, "triangle", 0.2); tone(1000, 0.11, 0.06, "triangle", 0.2); };   // إضافة يدوية
+function cash() {                                                                                  // إتمام البيع: شششن (صوت الصندوق)
+  const a = AC(); if (!a) return;
+  const n = a.createBuffer(1, Math.floor(a.sampleRate * 0.15), a.sampleRate), d = n.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const s = a.createBufferSource(); s.buffer = n; const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 5000;
+  const g = a.createGain(); g.gain.value = 0.5; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+  tone(2093, 0.12, 0.8, "sine", 0.25); tone(3136, 0.12, 0.8, "sine", 0.18); tone(4186, 0.2, 0.6, "sine", 0.1);
+}
+
+// ---------- الحساب والإعدادات المشتركة ----------
+let base = null, mult = null, profile = null, onMult = () => {};
+const priceOf = m => m.costPrice != null ? (mult ? r2(m.costPrice * mult) : null) : (m.salePrice ?? null);   // سعر البيع = سعر الشراء × المعامل
+function boot(cb) {
+  onAuthStateChanged(auth, u => {
+    if (!u) { location.replace("login.html"); return; }
+    base = "pharmacies/" + u.uid;
+    onValue(ref(db, base + "/settings/multiplier"), s => { mult = s.val(); onMult(); }, fail);
+    onValue(ref(db, base + "/profile"), s => { profile = s.val(); }, fail);
+    cb(u);
+  });
+}
 
 
-const PDF_VER = "3.11.174";
+const PDF_VER = "3.11.174", OFFER_DAYS = 60, LS_PT = "sawa_ptype";
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDF_VER}/pdf.worker.min.js`;
-const LS = "sawa_worker_url";
 const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, " ").trim();
+const tokKey = s => norm(s).split(" ").filter(Boolean).sort().join(" ");
 const hash = s => { let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) + s.length.toString(36); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const TYPES = { wholesale: "جملة", retail: "تجزئة", unknown: "غير محدد" };
-const wUrl = () => { try { return localStorage.getItem(LS) || ""; } catch (_) { return ""; } };
 $("#wUrl").value = wUrl();
+try { $("#ptype").value = localStorage.getItem(LS_PT) || "wholesale"; } catch (_) {}
+$("#ptype").onchange = () => { try { localStorage.setItem(LS_PT, $("#ptype").value); } catch (_) {} };
 
-let base = null, meds = [], sups = [], aliases = {}, files = [], busy = false;
-onAuthStateChanged(auth, u => {
-  if (!u) { location.replace("index.html"); return; }
-  base = "pharmacies/" + u.uid;
-  onValue(ref(db, base + "/medicines"), s => { meds = list(s); renderResults(); }, fail);
+let meds = [], sups = [], aliases = {}, files = [], unmatched = [], busy = false;
+boot(() => {
+  onValue(ref(db, base + "/medicines"), s => { meds = list(s); fillMeds(); renderReport(); }, fail);
   onValue(ref(db, base + "/suppliers"), s => { sups = list(s); }, fail);
   onValue(ref(db, base + "/medicineAliases"), s => { aliases = {}; list(s).forEach(a => aliases[a.aliasName] = a.medicineId); }, fail);
 });
+const fillMeds = () => { $("#mMed").innerHTML = '<option value="">— اختر الدواء —</option>' + [...meds].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar")).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(""); };
 
-// ---------- إعداد الوسيط ----------
-$("#wSave").onclick = () => { try { localStorage.setItem(LS, $("#wUrl").value.trim()); toast("تم الحفظ"); renderFiles(); } catch (_) { toast("تعذر الحفظ"); } };
+// ---------- الوسيط ----------
 async function callAI(messages) {
-  const url = $("#wUrl").value.trim() || wUrl();
-  if (!url) throw new Error("NOURL");
-  const tok = await auth.currentUser.getIdToken();
-  let r;
-  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); }
-  catch (_) { throw new Error("NET"); }
+  const url = $("#wUrl").value.trim() || wUrl(); if (!url) throw new Error("NOURL");
+  const tok = await auth.currentUser.getIdToken(); let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new Error("NET"); }
   if (r.status === 429) throw new Error("RATE");
   if (r.status === 401 || r.status === 403) throw new Error("AUTH");
   if (!r.ok) throw new Error("HTTP" + r.status);
   const j = await r.json();
-  const txt = j.choices?.[0]?.message?.content || "";
-  return JSON.parse(txt.replace(/```json|```/g, "").trim());
+  return JSON.parse((j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim());
 }
-const aiErr = e => ({ NOURL: "أدخل رابط الوسيط أولاً", NET: "تعذر الاتصال بالوسيط (تحقق من الرابط والإنترنت)", RATE: "تم بلوغ حد الاستخدام المجاني، حاول لاحقاً", AUTH: "الوسيط رفض الطلب (تحقق من ALLOWED_ORIGIN وإعدادات الأسرار)" }[e.message] || (e instanceof SyntaxError ? "رد غير صالح من النموذج" : "خطأ من الوسيط: " + e.message));
-$("#wTest").onclick = async () => {
-  $("#wMsg").textContent = "جارٍ الاختبار...";
-  try { const r = await callAI([{ role: "user", content: 'Reply with this JSON only: {"ok":true}' }]); $("#wMsg").textContent = r.ok ? "✅ الاتصال بـ Groq يعمل" : "رد غير متوقع"; }
-  catch (e) { $("#wMsg").textContent = "❌ " + aiErr(e); }
-};
+const aiErr = e => ({ NOURL: "أدخل رابط الوسيط أولاً", NET: "تعذر الاتصال بالوسيط", RATE: "تم بلوغ حد الاستخدام المجاني، حاول لاحقاً", AUTH: "الوسيط رفض الطلب (تحقق من ALLOWED_ORIGIN والأسرار)" }[e.message] || (e instanceof SyntaxError ? "رد غير صالح من النموذج" : "خطأ: " + e.message));
+$("#wSave").onclick = () => { try { localStorage.setItem(LS_URL, $("#wUrl").value.trim()); toast("تم الحفظ"); refreshBtn(); } catch (_) { toast("تعذر الحفظ"); } };
+$("#wTest").onclick = async () => { $("#wMsg").textContent = "جارٍ الاختبار..."; try { const r = await callAI([{ role: "user", content: 'Reply with this JSON only: {"ok":true}' }]); $("#wMsg").textContent = r.ok ? "✅ الاتصال بـ Groq يعمل" : "رد غير متوقع"; } catch (e) { $("#wMsg").textContent = "❌ " + aiErr(e); } };
 
 // ---------- قراءة PDF ----------
 $("#files").onchange = async e => {
-  const picked = [...e.target.files]; e.target.value = "";
-  for (const file of picked) {
-    const f = { id: hash(file.name + file.size + Date.now()), name: file.name, file, pages: 0, status: "reading", rows: [], ai: "idle", msg: "", items: [], priceChoice: "" };
-    files.push(f);
-  }
-  renderFiles();
+  for (const file of [...e.target.files]) files.push({ id: hash(file.name + file.size + Date.now() + Math.random()), name: file.name, file, pages: 0, status: "reading", rows: [], ai: "idle", msg: "", items: [], applied: false, stat: null });
+  e.target.value = ""; renderFiles();
   for (const f of files.filter(x => x.status === "reading")) { await readPdf(f); renderFiles(); }
+  refreshBtn();
 };
 async function readPdf(f) {
   let pdf;
-  try { pdf = await pdfjsLib.getDocument({ data: await f.file.arrayBuffer() }).promise; }
-  catch (e) { f.status = e.name === "PasswordException" ? "protected" : "corrupt"; return; }
+  try { pdf = await pdfjsLib.getDocument({ data: await f.file.arrayBuffer() }).promise; } catch (e) { f.status = e.name === "PasswordException" ? "protected" : "corrupt"; return; }
   f.pages = pdf.numPages; let chars = 0;
   try {
     for (let p = 1; p <= pdf.numPages; p++) {
@@ -185,122 +222,152 @@ async function readPdf(f) {
       const rows = [];
       for (const it of its) { const l = rows[rows.length - 1]; if (l && Math.abs(l.y - it.y) <= 3) l.c.push(it); else rows.push({ y: it.y, c: [it] }); }
       rows.forEach((r, i) => { r.c.sort((a, b) => a.x - b.x); const text = r.c.map(c => c.s).join(" | "); chars += text.length; f.rows.push({ p, r: i + 1, text }); });
-      f.msg = `قراءة الصفحة ${p} من ${pdf.numPages}`; if (p % 3 === 0) renderFiles();
+      if (p % 2 === 0) { f.msg = `قراءة ${p}/${pdf.numPages}`; renderFiles(); }
     }
   } catch (_) { f.status = "corrupt"; return; }
   f.msg = ""; f.status = chars < 20 ? "ocr" : "ready";
 }
-const STATUS = { reading: "جارٍ القراءة...", ready: "تمت القراءة", ocr: "⚠️ الملف صورة ممسوحة بلا نص ويحتاج OCR، لم تتم قراءته", corrupt: "❌ ملف تالف أو غير صالح", protected: "🔒 الملف محمي بكلمة مرور" };
+const STATUS = { reading: "جارٍ القراءة...", ready: "جاهز", ocr: "⚠️ صورة ممسوحة بلا نص، تحتاج OCR ولم تُقرأ", corrupt: "❌ ملف تالف", protected: "🔒 محمي بكلمة مرور" };
 function renderFiles() {
-  $("#aiAll").classList.toggle("hide", !files.some(f => f.status === "ready"));
-  $("#aiAll").disabled = busy;
-  $("#fileList").innerHTML = files.map(f => `<div class="card">
-    <div class="row"><b style="word-break:break-all">${esc(f.name)}</b><button class="btn ghost" style="padding:4px 10px" data-rm="${f.id}">إزالة</button></div>
-    <div class="mut">${STATUS[f.status]} ${f.pages ? "· " + f.pages + " صفحة" : ""} ${f.status === "ready" ? "· " + fmt(f.rows.length) + " صف" : ""} ${esc(f.msg)}</div>
-    ${f.status === "ready" ? `<div class="mut">التحليل: ${{ idle: "لم يبدأ", running: "جارٍ...", done: "اكتمل · " + fmt(f.items.length) + " منتج", error: "❌" }[f.ai]}</div>
-      <div class="row" style="margin-top:8px"><button class="btn" data-ai="${f.id}" ${busy ? "disabled" : ""}>🤖 تحليل</button></div>
-      <details style="margin-top:6px"><summary class="mut">معاينة الصفوف المقروءة</summary><pre style="white-space:pre-wrap;font-size:12px;direction:ltr;text-align:left;max-height:200px;overflow:auto">${esc(f.rows.slice(0, 25).map(r => `p${r.p}r${r.r}: ${r.text}`).join("\n"))}</pre></details>` : ""}
-    ${f.ai === "error" ? `<p style="color:var(--bad);font-size:14px">${esc(f.msg)}</p>` : ""}</div>`).join("");
+  $("#fileList").innerHTML = files.map(f => `<div class="card"><div class="row"><b style="word-break:break-all">${esc(f.name)}</b><button class="btn ghost" style="padding:4px 10px" data-rm="${f.id}" ${busy ? "disabled" : ""}>إزالة</button></div>
+    <div class="mut">${STATUS[f.status]}${f.pages ? " · " + f.pages + " صفحة" : ""}${f.status === "ready" ? " · " + fmt(f.rows.length) + " صف" : ""} ${esc(f.msg)}</div>
+    ${f.ai === "running" ? '<div class="mut">🤖 جارٍ التحليل...</div>' : ""}
+    ${f.ai === "error" ? `<div style="color:var(--bad);font-size:14px">❌ ${esc(f.msg)}</div>` : ""}
+    ${f.stat ? `<div style="color:var(--pri);font-size:14px">✅ ${f.stat}</div>` : ""}</div>`).join("");
 }
-$("#fileList").onclick = e => {
-  const rm = e.target.dataset.rm, ai = e.target.dataset.ai;
-  if (rm) { files = files.filter(f => f.id !== rm); renderFiles(); renderResults(); }
-  if (ai) analyze(files.find(f => f.id === ai));
-};
-$("#aiAll").onclick = async () => { for (const f of files.filter(x => x.status === "ready")) { await analyze(f); if (f.ai === "error" && /حد الاستخدام/.test(f.msg)) break; } };
+$("#fileList").onclick = e => { const id = e.target.dataset.rm; if (id && !busy) { files = files.filter(f => f.id !== id); renderFiles(); refreshBtn(); } };
+const refreshBtn = () => { $("#update").disabled = busy || !files.some(f => f.status === "ready" && !f.applied); };
 
 // ---------- التحليل بـ Groq ----------
 const SYS = `You extract pharmacy price-list rows from raw PDF text lines. Each line looks like "p3r18: cell | cell | cell".
 Return ONLY a JSON object: {"currentSupplier": string|null, "items":[{"line":"p3r18","name":string,"price":number|null,"priceType":"wholesale"|"retail"|"unknown","packSize":string|null,"expiry":"YYYY-MM"|null,"supplier":string|null}]}.
-Rules: never invent data, use null when a value is absent. Do not assume the first column is the name or the last is the price; infer columns from the header sample. If a row has several price columns (for example wholesale and retail), output one item per price with its own priceType. A line that is only a company/supplier name sets currentSupplier for the following rows until another appears. Skip headers, totals and empty rows. Remove thousands separators from prices. Keep product names exactly as written.`;
+Rules: never invent data; use null when a value is absent. Do not assume the first column is the name or the last is the price; infer the columns from the header sample. If a row has several price columns (for example wholesale and retail), output one item per price with its own priceType. A line that is only a company/supplier name sets currentSupplier for the following rows until another appears. Skip headers, totals and empty rows. Remove thousands separators from prices. Keep product names exactly as written.`;
+async function aiRetry(msgs, f) {
+  for (let t = 0; t < 4; t++) {
+    try { return await callAI(msgs); }
+    catch (e) {
+      if (e.message === "RATE" && t < 3) { f.msg = "بلغنا حد الاستخدام، انتظار 25 ثانية ثم المتابعة..."; renderFiles(); await sleep(25000); f.msg = ""; continue; }
+      if (e instanceof SyntaxError && t < 1) continue;
+      throw e;
+    }
+  }
+}
 async function analyze(f) {
-  if (!f || busy || f.status !== "ready") return;
-  if (!($("#wUrl").value.trim() || wUrl())) { toast("أدخل رابط الوسيط أولاً"); return; }
-  busy = true; f.ai = "running"; f.items = []; f.msg = ""; renderFiles();
-  const header = f.rows.slice(0, 12).map(r => r.text).join("\n");
-  const chunks = []; let cur = [], len = 0;
-  for (const r of f.rows) { if (cur.length >= 45 || len > 4500) { chunks.push(cur); cur = []; len = 0; } cur.push(r); len += r.text.length; }
+  f.ai = "running"; f.items = []; f.msg = ""; renderFiles();
+  const header = f.rows.slice(0, 12).map(r => r.text).join("\n"), chunks = []; let cur = [], len = 0;
+  for (const r of f.rows) { if (cur.length >= 60 || len > 6000) { chunks.push(cur); cur = []; len = 0; } cur.push(r); len += r.text.length; }
   if (cur.length) chunks.push(cur);
   const byLine = {}; f.rows.forEach(r => byLine[`p${r.p}r${r.r}`] = r);
-  let supplier = null, bad = 0;
-  try {
-    for (let i = 0; i < chunks.length; i++) {
-      f.msg = `تحليل الجزء ${i + 1} من ${chunks.length}`; renderFiles();
-      const res = await callAI([{ role: "system", content: SYS }, { role: "user", content: `Header sample:\n${header}\n\nSupplier detected so far: ${supplier || "none"}\n\nLines:\n` + chunks[i].map(r => `p${r.p}r${r.r}: ${r.text}`).join("\n") }]);
-      if (res.currentSupplier) supplier = res.currentSupplier;
-      for (const it of (res.items || [])) {
-        const src = byLine[it.line];
-        if (!it || typeof it.name !== "string" || !it.name.trim() || !src) { bad++; continue; }
-        const price = typeof it.price === "number" && isFinite(it.price) && it.price >= 0 ? it.price : null;
-        const key = norm(it.name), medId = aliases[key] || (meds.find(m => norm(m.name) === key) || {}).id || null;
-        f.items.push({ name: it.name.trim(), price, priceType: TYPES[it.priceType] ? it.priceType : "unknown", packSize: it.packSize || null, expiry: it.expiry || null,
-          supplier: it.supplier || res.currentSupplier || supplier, page: src.p, raw: src.text, medId, aliasNew: false, sel: false });
-      }
+  let supplier = null; const items = [];
+  for (let i = 0; i < chunks.length; i++) {
+    f.msg = `تحليل الجزء ${i + 1} من ${chunks.length}`; renderFiles();
+    const res = await aiRetry([{ role: "system", content: SYS }, { role: "user", content: `Header sample:\n${header}\n\nSupplier detected so far: ${supplier || "none"}\n\nLines:\n` + chunks[i].map(r => `p${r.p}r${r.r}: ${r.text}`).join("\n") }], f);
+    if (res.currentSupplier) supplier = res.currentSupplier;
+    for (const it of (res.items || [])) {
+      const src = it && byLine[it.line]; if (!src || typeof it.name !== "string" || !it.name.trim()) continue;
+      const price = typeof it.price === "number" && isFinite(it.price) && it.price >= 0 ? it.price : null;
+      items.push({ name: it.name.trim(), price, priceType: TYPES[it.priceType] ? it.priceType : "unknown", packSize: it.packSize || null, expiry: it.expiry || null, supplier: it.supplier || res.currentSupplier || supplier, page: src.p, raw: src.text });
     }
-    f.ai = "done"; f.msg = bad ? `تم تجاهل ${bad} صف غير صالح` : "";
-  } catch (e) { f.ai = "error"; f.msg = aiErr(e) + (f.items.length ? ` (حُفظ ما تم تحليله: ${f.items.length})` : ""); }
-  busy = false; renderFiles(); renderResults();
+    await sleep(400);
+  }
+  f.items = items; f.msg = ""; f.ai = "done";      // لا يُطبَّق شيء قبل اكتمال تحليل الملف كله
 }
 
-// ---------- النتائج والاعتماد ----------
-const typeOK = (i, f) => f.priceChoice && (i.priceType === "unknown" || i.priceType === f.priceChoice);
-function renderResults() {
-  const fs = files.filter(f => f.items.length);
-  $("#results").innerHTML = fs.map(f => `<div class="card" data-f="${f.id}">
-    <h3 style="margin:0 0 6px">${esc(f.name)}</h3>
-    <label style="margin-top:0">نوع السعر الذي ستعتمده من هذه القائمة</label>
-    <select data-pc="${f.id}"><option value="">— اختر —</option><option value="wholesale" ${f.priceChoice === "wholesale" ? "selected" : ""}>سعر الجملة</option><option value="retail" ${f.priceChoice === "retail" ? "selected" : ""}>سعر التجزئة</option></select>
-    <p class="mut">لا يُقارَن سعر الجملة بالتجزئة. الأسعار الأخرى في القائمة تُعرض بلا اعتماد.</p>
-    ${f.items.map((i, k) => { const ok = typeOK(i, f) && i.price != null;
-      return `<div class="card" style="margin:8px 0;${ok ? "" : "opacity:.6"}"><div class="row"><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto;margin:0" data-sel="${f.id}:${k}" ${i.sel ? "checked" : ""} ${ok && i.medId ? "" : "disabled"}><b>${esc(i.name)}</b></label><span class="price">${i.price == null ? "بلا سعر" : fmt(i.price)}</span></div>
-      <div class="mut">${TYPES[i.priceType]}${i.priceType === "unknown" && f.priceChoice ? " ⚠️ سيُعامَل كـ" + TYPES[f.priceChoice] : ""} · ${esc(i.supplier || "مورد غير معروف")} · ص${i.page}${i.packSize ? " · عبوة " + esc(i.packSize) : ""}${i.expiry ? " · " + esc(i.expiry) : ""}</div>
-      <select data-med="${f.id}:${k}"><option value="">— غير مطابق (اختر الدواء) —</option>${meds.map(m => `<option value="${esc(m.id)}" ${m.id === i.medId ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>`; }).join("")}
-    <button class="btn big" style="width:100%" data-ok="${f.id}">اعتماد المحدد وتحديث الأسعار</button></div>`).join("");
+// ---------- المطابقة الصارمة (اسم مطابق تماماً أو اسم بديل معتمد فقط) ----------
+function matcher() {
+  const byN = {}, byT = {};
+  for (const m of meds) { (byN[norm(m.name)] ||= []).push(m.id); (byT[tokKey(m.name)] ||= []).push(m.id); }
+  return name => {
+    const n = norm(name); if (aliases[n]) return aliases[n];
+    if ((byN[n] || []).length === 1) return byN[n][0];
+    const t = byT[tokKey(name)]; if (t && t.length === 1 && !(byN[n] || []).length) return t[0];
+    return null;
+  };
 }
-$("#results").onchange = e => {
-  const t = e.target, get = k => { const [fid, i] = k.split(":"); const f = files.find(x => x.id === fid); return [f, f.items[+i]]; };
-  if (t.dataset.pc !== undefined) { const f = files.find(x => x.id === t.dataset.pc); f.priceChoice = t.value; f.items.forEach(i => i.sel = !!(typeOK(i, f) && i.price != null && i.medId)); renderResults(); }
-  if (t.dataset.sel) { const [, i] = get(t.dataset.sel); i.sel = t.checked; }
-  if (t.dataset.med) { const [f, i] = get(t.dataset.med); i.medId = t.value || null; i.aliasNew = !!t.value; i.sel = !!(t.value && typeOK(i, f) && i.price != null); renderResults(); }
-};
-$("#results").onclick = e => { const id = e.target.dataset.ok; if (id) approve(files.find(f => f.id === id)); };
 
-async function approve(f) {
+// ---------- تطبيق العروض وتحديث سعر الشراء بأعلى سعر صالح ----------
+async function applyOffers(offers, ptype, saveAlias) {
+  const now = Date.now(), up = {}, medIds = new Set();
+  for (const o of offers) {
+    const sKey = o.supplier ? norm(o.supplier) : "file:" + o.file;
+    up[`supplierOffers/${hash(o.medId + "|" + sKey + "|" + ptype)}`] = { medicineId: o.medId, supplierName: o.supplier || "غير معروف", purchasePrice: o.price, priceType: ptype, packSize: o.packSize || null, currency: CURRENCY, sourceFile: o.file, sourcePage: o.page, rawText: o.raw || null, effectiveDate: now, status: "approved" };
+    if (saveAlias) up[`medicineAliases/${hash(norm(o.name))}`] = { medicineId: o.medId, aliasName: norm(o.name), sourceSupplier: o.supplier || null, approvedAt: now };
+    if (o.supplier && !sups.some(s => norm(s.name) === norm(o.supplier))) up[`suppliers/${hash(norm(o.supplier))}`] = { name: o.supplier, createdAt: now };
+    medIds.add(o.medId);
+  }
+  if (!medIds.size) return { changed: 0, review: [] };
+  await update(ref(db, base), up);                                    // مفاتيح ثابتة: إعادة التشغيل لا تضاعف العروض
+  const all = Object.values((await get(ref(db, base + "/supplierOffers"))).val() || {});
+  const up2 = {}, review = []; let changed = 0;
+  for (const id of medIds) {
+    const m = meds.find(x => x.id === id); if (!m) continue;
+    const offs = all.filter(o => o.medicineId === id && o.priceType === ptype && o.currency === CURRENCY && o.status === "approved" && now - o.effectiveDate <= OFFER_DAYS * 864e5);
+    if (new Set(offs.map(o => norm(o.packSize)).filter(Boolean)).size > 1) { review.push(m.name); continue; }   // عبوات مختلفة: لا تُقارن
+    if (!offs.length) continue;
+    const best = offs.reduce((a, b) => b.purchasePrice > a.purchasePrice ? b : a);
+    if (best.purchasePrice !== m.costPrice) {
+      up2[`medicines/${id}/costPrice`] = best.purchasePrice; up2[`medicines/${id}/updatedAt`] = now;
+      up2[`salePriceHistory/${hash(id + "|" + now)}`] = { medicineId: id, name: m.name, previousPrice: m.costPrice ?? null, newPrice: best.purchasePrice, reason: `أعلى سعر ${TYPES[ptype]} من ${best.supplierName} (${best.sourceFile})`, changedAt: now };
+      changed++;
+    }
+  }
+  if (changed) await update(ref(db, base), up2);
+  return { changed, review };
+}
+
+// ---------- زر واحد: قراءة + تحليل + تحديث ----------
+$("#update").onclick = async () => {
   if (busy) return;
-  if (!f.priceChoice) return toast("اختر نوع السعر المعتمد أولاً");
-  const sel = f.items.filter(i => i.sel && i.medId && i.price != null && typeOK(i, f));
-  if (!sel.length) return toast("لم تحدد أي صف مطابق");
-  if (!confirm(`اعتماد ${sel.length} سعراً (${TYPES[f.priceChoice]}) وتحديث أسعار البيع حسب أعلى سعر؟`)) return;
-  busy = true;
-  try {
-    const now = Date.now(), up = {}, medIds = new Set();
-    for (const i of sel) {
-      const sName = i.supplier || "غير معروف";
-      up[`supplierOffers/${hash(i.medId + "|" + norm(sName) + "|" + f.priceChoice + "|" + f.name)}`] = { medicineId: i.medId, supplierName: sName, purchasePrice: i.price, priceType: f.priceChoice, packSize: i.packSize || null, currency: CURRENCY, sourceFile: f.name, sourcePage: i.page, rawText: i.raw, expiry: i.expiry || null, effectiveDate: now, status: "approved" };
-      if (i.aliasNew) up[`medicineAliases/${hash(norm(i.name))}`] = { medicineId: i.medId, aliasName: norm(i.name), sourceSupplier: sName, approvedAt: now };
-      if (i.supplier && !sups.some(s => norm(s.name) === norm(i.supplier))) up[`suppliers/${hash(norm(i.supplier))}`] = { name: i.supplier, createdAt: now };
-      medIds.add(i.medId);
-    }
-    await update(ref(db, base), up);                                   // نفس الملف يُكتب بنفس المفاتيح فلا تتكرر العروض
-    const offers = Object.values((await get(ref(db, base + "/supplierOffers"))).val() || {});
-    const up2 = {}, review = []; let changed = 0;
-    for (const id of medIds) {
-      const m = meds.find(x => x.id === id); if (!m) continue;
-      const offs = offers.filter(o => o.medicineId === id && o.priceType === f.priceChoice && o.currency === CURRENCY && o.status === "approved");
-      if (new Set(offs.map(o => norm(o.packSize)).filter(Boolean)).size > 1) { review.push(m.name); continue; }   // عبوات مختلفة: لا تُدمج
-      const best = offs.reduce((a, b) => b.purchasePrice > a.purchasePrice ? b : a);
-      if (best.purchasePrice !== m.salePrice) {
-        up2[`medicines/${id}/salePrice`] = best.purchasePrice; up2[`medicines/${id}/updatedAt`] = now;
-        up2[`salePriceHistory/${hash(id + now)}`] = { medicineId: id, name: m.name, previousPrice: m.salePrice ?? null, newPrice: best.purchasePrice, reason: `أعلى سعر ${TYPES[f.priceChoice]} من ${best.supplierName} (${best.sourceFile})`, changedAt: now };
-        changed++;
+  if (!(($("#wUrl").value.trim()) || wUrl())) return toast("ضع رابط الوسيط أولاً");
+  if (!meds.length) return toast("لا توجد أدوية مسجلة بالباركود لتحديث أسعارها");
+  busy = true; refreshBtn(); renderFiles(); unmatched = [];
+  const ptype = $("#ptype").value; let stopAll = false, tot = { applied: 0, changed: 0, skippedType: 0 }; const review = [];
+  for (const f of files.filter(x => x.status === "ready" && !x.applied)) {
+    if (stopAll) break;
+    try { await analyze(f); }
+    catch (e) { f.ai = "error"; f.msg = aiErr(e) + " — لم يُحدَّث شيء من هذا الملف"; if (e.message === "RATE") stopAll = true; renderFiles(); continue; }
+    try {
+      const match = matcher(), hasTyped = f.items.some(i => i.priceType !== "unknown"), offers = []; let skipped = 0, noPrice = 0;
+      for (const i of f.items) {
+        if (i.price == null) { noPrice++; continue; }
+        if (!(i.priceType === ptype || (i.priceType === "unknown" && !hasTyped))) { skipped++; continue; }
+        const medId = match(i.name);
+        if (medId) offers.push({ ...i, medId, file: f.name }); else unmatched.push({ ...i, file: f.name });
       }
-    }
-    if (changed) await update(ref(db, base), up2);
-    f.items = f.items.filter(i => !sel.includes(i)); renderFiles(); renderResults();
-    toast(`تم اعتماد ${sel.length} عرضاً، وتحديث ${changed} سعر بيع` + (review.length ? ` · للمراجعة (عبوات مختلفة): ${review.join("، ")}` : ""));
-  } catch (e) { toast("تعذر الاعتماد، لم يتغير شيء مؤكد: " + (e.code || e.message)); } finally { busy = false; renderFiles(); }
+      const r = await applyOffers(offers, ptype, false);
+      f.applied = true; tot.applied += offers.length; tot.changed += r.changed; r.review.forEach(n => review.push(n));
+      f.stat = `${f.items.length} صف مفهوم · طُبّق ${offers.length} سعر · تغيّر سعر الشراء لـ ${r.changed} دواء · غير مطابق ${f.items.filter(i => i.price != null).length - offers.length - skipped}${skipped ? " · تجاهل أسعار نوع آخر " + skipped : ""}${noPrice ? " · بلا سعر " + noPrice : ""}`;
+    } catch (e) { f.ai = "error"; f.msg = "تعذر التطبيق، لم يتغير شيء مؤكد: " + (e.code || e.message); }
+    renderFiles();
+  }
+  busy = false; refreshBtn(); renderFiles(); renderReport(review);
+  toast(`انتهى: تحديث ${tot.changed} سعر شراء` + (unmatched.length ? ` · ${unmatched.length} صف لم يطابق أي دواء مسجل` : ""));
+};
+
+// ---------- التقرير والربط اليدوي للأسماء ----------
+function renderReport(review) {
+  if (review) renderReport.review = review; review = renderReport.review || [];
+  const sorted = [...meds].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
+  $("#report").innerHTML = (review.length ? `<div class="warnbox">للمراجعة (عبوات مختلفة، لم تُحدَّث): ${review.map(esc).join("، ")}</div>` : "")
+    + (unmatched.length ? `<h3>لم تطابق أي دواء مسجل (${unmatched.length})</h3><p class="mut">اختر الدواء الصحيح مرة واحدة ليُحفظ الاسم البديل ويُطبَّق السعر، وسيُعرف تلقائياً في القوائم القادمة. لا يُدمج شيء تلقائياً بالتشابه.</p>`
+      + unmatched.slice(0, 80).map((u, k) => `<div class="card"><div class="row"><b>${esc(u.name)}</b><span class="price">${fmt(u.price)}</span></div><div class="mut">${esc(u.supplier || "")} · ص${u.page}${u.packSize ? " · " + esc(u.packSize) : ""}</div>
+        <select data-um="${k}"><option value="">— اربط بدواء —</option>${sorted.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></div>`).join("") + (unmatched.length > 80 ? `<p class="mut">يظهر أول 80 فقط.</p>` : "") : "");
 }
-renderFiles();
+$("#report").onchange = async e => {
+  const k = e.target.dataset.um; if (k === undefined || !e.target.value) return;
+  const u = unmatched[+k], ptype = $("#ptype").value; if (!u || busy) return;
+  busy = true;
+  try { const r = await applyOffers([{ ...u, medId: e.target.value }], ptype, true); unmatched.splice(+k, 1); renderReport(); toast("تم الربط وحُفظ الاسم البديل" + (r.changed ? " · تغيّر سعر الشراء" : "")); }
+  catch (er) { toast("تعذر الربط: " + (er.code || er.message)); } finally { busy = false; }
+};
+$("#mAdd").onclick = async () => {
+  const id = $("#mMed").value, price = parseFloat($("#mPrice").value);
+  if (!id) return toast("اختر الدواء"); if (!(price >= 0)) return toast("اكتب سعراً صحيحاً");
+  if (busy) return; busy = true;
+  try { const r = await applyOffers([{ medId: id, price, supplier: $("#mSup").value.trim() || null, file: "إدخال يدوي", page: null, name: "", packSize: null }], $("#ptype").value, false); toast(r.changed ? "تم الاعتماد وتحديث سعر الشراء" : "تم الاعتماد (سعر الشراء لم يتغير)"); $("#mPrice").value = ""; }
+  catch (e) { toast("تعذر الاعتماد: " + (e.code || e.message)); } finally { busy = false; }
+};
+renderFiles(); refreshBtn();
 
 </script>
 </body>
