@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | الرئيسية</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+input,button{font:inherit}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+body{padding-bottom:78px}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:22px;font-weight:800;letter-spacing:.5px}
+main{padding:14px;max-width:760px;margin:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.stat .n{font-size:26px;font-weight:800;color:var(--pri)}
+.stat.warn .n{color:var(--bad)}
+.act{display:block;font-size:18px;padding:16px;margin-bottom:10px}
+.act.scan{background:var(--acc);color:#2b1b00}
+h3{margin:16px 0 8px}
+nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav a{flex:1;text-align:center;padding:14px 4px;font-weight:700;color:var(--mut);text-decoration:none}
+nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+#toast{position:fixed;top:70px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:10px;text-align:center;display:none}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<header><b>سوا</b><button class="btn ghost" id="bOut" style="color:#fff;border-color:#fff;padding:6px 12px">خروج</button></header>
+<main>
+  <p class="mut" id="who" style="margin-bottom:10px"></p>
+  <a class="btn act scan" href="pos.html">📷 بيع بالباركود</a>
+  <div class="grid">
+    <div class="card stat"><div class="mut">مبيعات اليوم</div><div class="n" id="sToday">—</div></div>
+    <div class="card stat"><div class="mut">عدد فواتير اليوم</div><div class="n" id="sCount">—</div></div>
+    <div class="card stat"><div class="mut">عدد المنتجات</div><div class="n" id="pCount">—</div></div>
+    <div class="card stat warn"><div class="mut">مخزون منخفض (5 أو أقل)</div><div class="n" id="pLow">—</div></div>
+  </div>
+  <div class="grid">
+    <a class="btn ghost act" href="products.html" style="margin:0">المنتجات والأسعار</a>
+    <a class="btn ghost act" href="sales.html" style="margin:0">الفواتير</a>
+  </div>
+  <h3>آخر الفواتير</h3>
+  <div id="recent"><p class="mut">جارٍ التحميل...</p></div>
+</main>
+<nav><a href="home.html" class="on">الرئيسية</a><a href="pos.html">البيع</a><a href="products.html">المنتجات</a><a href="sales.html">الفواتير</a></nav>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getDatabase, ref, onValue, query, orderByChild, startAt } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
+  authDomain: "sawa-farmacy.firebaseapp.com",
+  databaseURL: "https://sawa-farmacy-default-rtdb.firebaseio.com",
+  projectId: "sawa-farmacy",
+  storageBucket: "sawa-farmacy.firebasestorage.app",
+  messagingSenderId: "342178980945",
+  appId: "1:342178980945:web:43da9a53cdc089d8044470"
+});
+const auth = getAuth(app), db = getDatabase(app);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en");
+const CURRENCY = "SDG", LOW_STOCK = 5;
+const fail = e => { $("#toast").textContent = "تعذر تحميل البيانات: " + (e.code || e.message); $("#toast").style.display = "block"; };
+
+$("#bOut").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, u => {
+  if (!u) { location.replace("index.html"); return; }
+  $("#who").textContent = u.email;
+  const base = "pharmacies/" + u.uid;
+
+  onValue(ref(db, base + "/medicines"), s => {
+    const list = Object.values(s.val() || {});
+    $("#pCount").textContent = fmt(list.length);
+    $("#pLow").textContent = fmt(list.filter(m => (m.stock || 0) <= LOW_STOCK).length);
+  }, fail);
+
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  onValue(query(ref(db, base + "/sales"), orderByChild("createdAt"), startAt(dayStart)), s => {
+    const list = Object.values(s.val() || {});
+    $("#sToday").textContent = fmt(list.reduce((t, x) => t + (x.total || 0), 0)) + " " + CURRENCY;
+    $("#sCount").textContent = fmt(list.length);
+    const last = list.sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+    $("#recent").innerHTML = last.length ? last.map(x => `<div class="card row"><div><b class="price">${fmt(x.total)} ${esc(x.currency || CURRENCY)}</b><div class="mut">${(x.lines || []).map(l => esc(l.name) + " ×" + l.qty).join("، ")}</div></div><span class="mut">${new Date(x.createdAt).toLocaleTimeString("ar-EG", {hour:"2-digit",minute:"2-digit"})}</span></div>`).join("")
+      : '<p class="mut">لا توجد مبيعات اليوم بعد.</p>';
+  }, fail);
+});
+</script>
+</body>
+</html>
