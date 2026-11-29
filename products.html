@@ -67,19 +67,37 @@ a.chip span{font-size:13px;color:var(--mut)}
 .warnbox{background:#FBEBCF;color:#6b4300;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
 .warnbox a{color:var(--pri);font-weight:700}
 .stat .n small{font-size:13px;color:var(--mut);font-weight:500}
+html,body{overflow-x:hidden}
+.row>*{min-width:0}
+.bc{direction:ltr;text-align:start;overflow-wrap:anywhere;word-break:break-all;font-size:13px;color:var(--mut)}
+.card{overflow:hidden}
+b,.mut,span{overflow-wrap:anywhere}
+.hello{font-weight:800;color:var(--pri);margin-bottom:10px;font-size:19px}
+dialog.sheet{margin:auto auto 14px;width:min(94vw,440px);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.sheet::backdrop{background:rgba(0,0,0,.25)}
+.pulse{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-inline-end:8px;animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.25}}
+.bigcode{direction:ltr;text-align:center;font-weight:800;font-size:20px;background:var(--bg);border-radius:10px;padding:10px;overflow-wrap:anywhere;word-break:break-all;margin:10px 0}
+.badge.ok{background:#E3EFEC;color:var(--pri)}
+.qb{padding:8px 12px;font-size:14px}
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 <div id="toast"></div>
 <header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">سوا · المنتجات والموزعون</span><span style="width:32px"></span></header>
 <div id="shade"></div>
-<aside id="side"><div class="top">سوا</div><a href="index.html">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html" class="on">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+<aside id="side"><div class="top">سوا<div id="helloS" style="font-size:14px;font-weight:500;opacity:.9;margin-top:4px"></div></div><a href="index.html">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html" class="on">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
 <main>
+<p class="hello" id="hello"></p>
 
   <h3 style="margin-top:0">الأدوية</h3>
   <button class="btn scan big" id="pScan" style="width:100%">📷 امسح باركود لتسجيل دواء</button>
   <div class="row" style="margin:10px 0"><input id="q" placeholder="بحث بالاسم أو الباركود" style="margin:0"><button class="btn ghost" id="pNew" style="white-space:nowrap">+ يدوي</button></div>
-  <select id="flt" style="margin:0 0 10px"><option value="all">كل الأدوية</option><option value="noexpiry">بدون تاريخ صلاحية</option><option value="soon">قريبة الانتهاء / منتهية</option></select>
+  <select id="flt" style="margin:0 0 10px">
+    <option value="all">كل الأدوية</option><option value="expired">منتهية الصلاحية</option><option value="valid">غير منتهية (سارية)</option>
+    <option value="soon">قريبة الانتهاء (خلال 90 يوماً)</option><option value="noexpiry">بدون تاريخ صلاحية</option><option value="nobarcode">بدون باركود</option>
+  </select>
   <div id="plist"></div>
   <h3>الموزعون</h3>
   <div class="card">
@@ -87,10 +105,11 @@ a.chip span{font-size:13px;color:var(--mut)}
     <div id="supList" style="margin-top:10px"></div>
   </div>
   <dialog id="scanD"><div id="reader"></div><p class="mut" style="margin:8px 0">وجّه الكاميرا نحو الباركود</p><button class="btn ghost" id="scanX" style="width:100%">إغلاق</button></dialog>
+  <dialog id="lkD" class="sheet"><div id="lkBody"></div></dialog>
   <dialog id="pD">
     <h3 id="pTitle" style="margin-top:0">دواء</h3>
     <label>الباركود</label>
-    <div class="row"><input id="pCode" inputmode="numeric" style="margin:4px 0 0"><button class="btn ghost" id="pLook" style="white-space:nowrap;margin-top:4px">🔎 اسم</button></div>
+    <div class="row"><input id="pCode" inputmode="numeric" dir="ltr" style="margin:4px 0 0"><button class="btn ghost" id="pLook" style="white-space:nowrap;margin-top:4px">🔎 اسم</button></div>
     <p class="mut" id="lookNote" style="margin-top:4px"></p>
     <label>الاسم *</label><input id="pName">
     <label>سعر الشراء (SDG) *</label><input id="pCost" type="number" inputmode="decimal" min="0">
@@ -132,7 +151,7 @@ const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 86
 const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const r2 = n => Math.round(n * 100) / 100;
-const wUrl = () => { try { return localStorage.getItem(LS_URL) || ""; } catch (_) { return ""; } };
+const wUrl = () => String(window.SAWA_WORKER_URL || "").trim();   // الرابط في config.js فقط ولا يظهر في أي صفحة
 $("#bOut").onclick = () => signOut(auth);
 const toggleMenu = () => document.body.classList.toggle("menu");
 $("#menuBtn").onclick = toggleMenu; $("#shade").onclick = toggleMenu;
@@ -148,24 +167,47 @@ function tone(f, t0, d, type = "square", v = 0.15) {
 }
 const beep = ok => ok === false ? tone(300, 0, 0.35, "sawtooth") : tone(1800, 0, 0.12);            // قراءة باركود
 const bitbit = () => { tone(1000, 0, 0.06, "triangle", 0.2); tone(1000, 0.11, 0.06, "triangle", 0.2); };   // إضافة يدوية
-function cash() {                                                                                  // إتمام البيع: شششن (صوت الصندوق)
+function cash() {                                                 // "كا-تشينغ" صندوق نقود
   const a = AC(); if (!a) return;
-  const n = a.createBuffer(1, Math.floor(a.sampleRate * 0.15), a.sampleRate), d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const s = a.createBufferSource(); s.buffer = n; const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 5000;
-  const g = a.createGain(); g.gain.value = 0.5; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
-  tone(2093, 0.12, 0.8, "sine", 0.25); tone(3136, 0.12, 0.8, "sine", 0.18); tone(4186, 0.2, 0.6, "sine", 0.1);
+  const nz = (t0, d, f, v) => { const n = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate), x = n.getChannelData(0);
+    for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 2);
+    const s = a.createBufferSource(); s.buffer = n; const fl = a.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f;
+    const g = a.createGain(); g.gain.value = v; s.connect(fl); fl.connect(g); g.connect(a.destination); s.start(a.currentTime + t0); };
+  nz(0, 0.07, 1800, 1.1); tone(180, 0, 0.09, "sine", 0.5);          // "كا": نقرة الدرج
+  nz(0.09, 0.05, 3500, 0.7);
+  [[2093, .25], [2093 * 2.76, .14], [2093 * 5.4, .08], [2093 * 8.93, .04]].forEach(([f, v]) => tone(f, 0.16, 1.1, "sine", v));   // "تشينغ": جرس معدني
+  tone(2093, 0.34, 0.9, "sine", 0.12);
+}
+
+// ---------- الباركود: تحقق وتطبيع ----------
+const stripZ = c => String(c || "").replace(/\s/g, "").replace(/^0+(?=\d)/, "");
+function codeOK(c) {                                  // رقم تحقق EAN/UPC: القراءة الخاطئة تُتجاهل بدل أن تُعد "غير مسجل"
+  if (!/^\d+$/.test(c) || ![8, 12, 13].includes(c.length)) return true;
+  const d = c.split("").map(Number), chk = d.pop(); let s = 0; d.reverse().forEach((x, i) => s += x * (i % 2 === 0 ? 3 : 1));
+  return (10 - s % 10) % 10 === chk;
+}
+const findByCode = (arr, c) => arr.find(m => m.barcode && (m.barcode === c || stripZ(m.barcode) === stripZ(c)));
+async function callAI(messages) {
+  const url = wUrl(); if (!url) throw new Error("NOURL");
+  const tok = await auth.currentUser.getIdToken(); let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new Error("NET"); }
+  if (r.status === 429) throw new Error("RATE");
+  if (r.status === 401 || r.status === 403) throw new Error("AUTH");
+  if (!r.ok) throw new Error("HTTP" + r.status);
+  const j = await r.json();
+  return JSON.parse((j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim());
 }
 
 // ---------- الحساب والإعدادات المشتركة ----------
-let base = null, mult = null, profile = null, onMult = () => {};
+let base = null, mult = null, profile = null, userLabel = "", onMult = () => {};
+function hello() { const n = (profile && profile.name) || userLabel; ["#hello", "#helloS"].forEach(i => { const e = $(i); if (e) e.textContent = n ? "مرحباً، " + n : ""; }); }
 const priceOf = m => m.costPrice != null ? (mult ? r2(m.costPrice * mult) : null) : (m.salePrice ?? null);   // سعر البيع = سعر الشراء × المعامل
 function boot(cb) {
   onAuthStateChanged(auth, u => {
     if (!u) { location.replace("login.html"); return; }
-    base = "pharmacies/" + u.uid;
+    base = "pharmacies/" + u.uid; userLabel = (u.email || "").split("@")[0]; hello();
     onValue(ref(db, base + "/settings/multiplier"), s => { mult = s.val(); onMult(); }, fail);
-    onValue(ref(db, base + "/profile"), s => { profile = s.val(); }, fail);
+    onValue(ref(db, base + "/profile"), s => { profile = s.val(); hello(); }, fail);
     cb(u);
   });
 }
@@ -173,15 +215,14 @@ function boot(cb) {
 
 const params = new URLSearchParams(location.search);
 let meds = [], sups = [], editing = null, scanner = null, busy = false, firstLoad = true;
-if (params.get("filter") === "noexpiry") $("#flt").value = "noexpiry";
+const fp = params.get("filter"); if (fp && [...$("#flt").options].some(o => o.value === fp)) $("#flt").value = fp;
 boot(() => {
   onValue(ref(db, base + "/suppliers"), s => { sups = list(s); renderSups(); renderMeds(); }, fail);
   onValue(ref(db, base + "/medicines"), s => {
     meds = list(s); renderMeds();
     if (firstLoad) { firstLoad = false;
       const e = params.get("edit"), b = params.get("barcode");
-      if (e && meds.find(m => m.id === e)) openProduct(meds.find(m => m.id === e));
-      else if (b) openProduct(meds.find(m => m.barcode === b) || { barcode: b }); }
+      if (e && meds.find(m => m.id === e)) openProduct(meds.find(m => m.id === e)); else if (b) handleNewCode(b); }
   }, fail);
 });
 onMult = () => { renderMeds(); prev(); };
@@ -202,16 +243,21 @@ $("#supList").onclick = async e => {
   try { await remove(ref(db, `${base}/suppliers/${id}`)); } catch (e) { toast("تعذر الحذف: " + e.code); }
 };
 
+const isExpired = m => m.expiry && daysLeft(m) < 0;
 function renderMeds() {
   const q = $("#q").value.trim().toLowerCase(), f = $("#flt").value;
   let r = meds.filter(m => !q || (m.name || "").toLowerCase().includes(q) || (m.barcode || "").includes(q));
+  if (f === "expired") r = r.filter(isExpired);
+  if (f === "valid") r = r.filter(m => !isExpired(m));
+  if (f === "soon") r = r.filter(m => m.expiry && daysLeft(m) >= 0 && daysLeft(m) <= EXPIRY_DAYS);
   if (f === "noexpiry") r = r.filter(m => !m.expiry);
-  if (f === "soon") r = r.filter(m => m.expiry && daysLeft(m) <= EXPIRY_DAYS);
+  if (f === "nobarcode") r = r.filter(m => !m.barcode);
   r.sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   $("#plist").innerHTML = r.length ? r.map(m => {
     const sup = sups.find(s => s.id === m.supplierId), sp = priceOf(m);
-    let b = ""; if (!m.expiry) b = '<span class="badge warn">بلا تاريخ</span>'; else { const d = daysLeft(m); b = d < 0 ? '<span class="badge bad">منتهٍ</span>' : d <= EXPIRY_DAYS ? `<span class="badge warn">باقي ${d} يوم</span>` : ""; }
-    return `<div class="card row" data-id="${esc(m.id)}" style="cursor:pointer"><div><b>${esc(m.name)}</b>${b}<div class="mut">${esc(m.barcode || "بدون باركود")} · المخزون ${fmt(m.stock)}${sup ? " · " + esc(sup.name) : ""}</div></div><div style="text-align:end"><div class="price">${sp == null ? "—" : fmt(sp)}</div><div class="mut">شراء ${m.costPrice == null ? "—" : fmt(m.costPrice)}</div></div></div>`;
+    let b = ""; if (!m.expiry) b = '<span class="badge warn">بلا تاريخ</span>'; else { const d = daysLeft(m); b = d < 0 ? '<span class="badge bad">منتهية</span>' : d <= EXPIRY_DAYS ? `<span class="badge warn">باقي ${d} يوم</span>` : '<span class="badge ok">سارية</span>'; }
+    if (!m.barcode) b += '<span class="badge warn">بلا باركود</span>';
+    return `<div class="card row" data-id="${esc(m.id)}" style="cursor:pointer"><div style="flex:1"><b>${esc(m.name)}</b> ${b}<div class="bc">${esc(m.barcode || "")}</div><div class="mut">المخزون ${fmt(m.stock)}${sup ? " · " + esc(sup.name) : ""}</div></div><div style="text-align:end;flex-shrink:0"><div class="price">${sp == null ? "—" : fmt(sp)}</div><div class="mut">شراء ${m.costPrice == null ? "—" : fmt(m.costPrice)}</div></div></div>`;
   }).join("") : '<p class="mut" style="text-align:center;padding:24px">لا توجد أدوية مطابقة.</p>';
 }
 $("#q").oninput = renderMeds; $("#flt").onchange = renderMeds;
@@ -221,29 +267,66 @@ async function openScanner() {
   $("#scanD").showModal(); scanner = new Html5Qrcode("reader");
   try {
     await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 130 } }, code => {
+      const raw = String(code).trim(); if (!codeOK(raw)) return;
       if (navigator.vibrate) navigator.vibrate(60);
-      const m = meds.find(x => x.barcode === code); beep(true); closeScanner(); openProduct(m || { barcode: code });
+      beep(true); closeScanner(); handleNewCode(raw);
     }, () => {});
   } catch (e) { closeScanner(); toast("تعذر فتح الكاميرا. اسمح بالكاميرا واستخدم رابط HTTPS."); }
 }
 async function closeScanner() { try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {} scanner = null; if ($("#scanD").open) $("#scanD").close(); }
 $("#pScan").onclick = () => { unlockAudio(); openScanner(); }; $("#scanX").onclick = closeScanner; $("#scanD").addEventListener("cancel", closeScanner);
 
-// ---------- البحث التلقائي عن اسم الدواء من الإنترنت (عبر الوسيط) ----------
+// ---------- البحث عن اسم الدواء من الإنترنت (عبر الوسيط) ----------
+async function lookupByCode(code) {
+  const c = String(code).replace(/\D/g, ""); if (c.length < 6) return null;
+  const url = wUrl(); if (!url) throw new Error("NOURL");
+  const tok = await auth.currentUser.getIdToken();
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ lookup: c }) });
+  const j = await r.json(); return j.name ? { name: j.name, source: j.source } : null;
+}
 async function lookupName() {
-  const code = $("#pCode").value.trim().replace(/\D/g, "");
-  if (code.length < 6) return ($("#lookNote").textContent = "اكتب أو امسح باركوداً صالحاً أولاً");
-  const url = wUrl(); if (!url) return ($("#lookNote").textContent = "لتفعيل البحث التلقائي ضع رابط الوسيط في صفحة الاستيراد");
+  const code = $("#pCode").value.trim();
+  if (code.replace(/\D/g, "").length < 6) return ($("#lookNote").textContent = "اكتب أو امسح باركوداً صالحاً أولاً");
   $("#lookNote").textContent = "جارٍ البحث عن الاسم في الإنترنت...";
   try {
-    const tok = await auth.currentUser.getIdToken();
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ lookup: code }) });
-    const j = await r.json();
-    if (j.name) { if (!$("#pName").value.trim()) $("#pName").value = j.name; $("#lookNote").textContent = "✅ وُجد الاسم (" + j.source + "). راجعه قبل الحفظ."; }
+    const r = await lookupByCode(code);
+    if (r) { if (!$("#pName").value.trim()) $("#pName").value = r.name; $("#lookNote").textContent = "✅ وُجد الاسم (" + r.source + "). راجعه قبل الحفظ."; }
     else $("#lookNote").textContent = "لم يُعثر على الاسم في قواعد الباركود المجانية. اكتبه مرة واحدة وسيُحفظ لكل المبيعات القادمة.";
-  } catch (_) { $("#lookNote").textContent = "تعذر البحث (تحقق من الوسيط والإنترنت). اكتب الاسم يدوياً."; }
+  } catch (e) { $("#lookNote").textContent = e.message === "NOURL" ? "البحث التلقائي غير مفعّل: الوسيط غير مربوط (config.js). اكتب الاسم يدوياً." : "تعذر البحث. اكتب الاسم يدوياً."; }
 }
 $("#pLook").onclick = lookupName;
+
+// ---------- باركود جديد: ربطه بدواء بلا باركود (مع تأكيد الذكاء الاصطناعي) أو تسجيل دواء جديد ----------
+function handleNewCode(code) {
+  const m = findByCode(meds, code); if (m) return openProduct(m);
+  const noBc = meds.filter(x => !x.barcode);
+  if (!noBc.length) return openProduct({ barcode: code });
+  $("#lkBody").innerHTML = `<div style="text-align:center"><h3 style="margin:4px 0">باركود جديد</h3><div class="bigcode">${esc(code)}</div><p class="mut" id="lkNote"><span class="pulse"></span>جارٍ البحث عن اسمه...</p></div>
+    <label style="margin-top:0">اربطه بدواء مسجل بلا باركود</label>
+    <select id="lkSel"><option value="">— اختر الدواء —</option>${noBc.sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar")).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select>
+    <div class="two" style="margin:12px 0 0"><button class="btn" id="lkLink">🔗 ربط</button><button class="btn ghost" id="lkNew">➕ دواء جديد</button></div>
+    <button class="btn ghost" id="lkClose" style="width:100%;margin-top:8px">إغلاق</button>`;
+  $("#lkD").showModal();
+  $("#lkClose").onclick = () => $("#lkD").close();
+  $("#lkNew").onclick = () => { $("#lkD").close(); openProduct({ barcode: code }); };
+  $("#lkLink").onclick = async () => {
+    const id = $("#lkSel").value; if (!id) return toast("اختر الدواء أولاً");
+    if (findByCode(meds, code)) return toast("هذا الباركود مسجل بالفعل");
+    try { await update(ref(db, `${base}/medicines/${id}`), { barcode: code, needsBarcode: null, updatedAt: Date.now() }); $("#lkD").close(); toast("تم ربط الباركود"); } catch (e) { toast("تعذر الربط: " + (e.code || e.message)); }
+  };
+  (async () => {
+    const note = $("#lkNote");
+    try {
+      const r = await lookupByCode(code);
+      if (!r) { note.textContent = "لم يُعثر على اسم في الإنترنت. اختر الدواء يدوياً."; return; }
+      note.innerHTML = "الاسم في الإنترنت: <b>" + esc(r.name) + "</b>";
+      const res = await callAI([{ role: "system", content: 'You match a product name found online to a list of pharmacy items. Return ONLY JSON {"index": number|null}. Choose an index only if it is clearly the same product (same brand, strength and form). Otherwise null. Never guess.' }, { role: "user", content: JSON.stringify({ found: r.name, items: noBc.map((x, i) => ({ i, name: x.name })) }) }]);
+      const x = noBc[res.index];
+      if (x) { $("#lkSel").value = x.id; note.innerHTML += `<br>🤖 اقتراح الذكاء الاصطناعي: <b>${esc(x.name)}</b> — تأكد قبل الربط`; }
+      else note.innerHTML += "<br>🤖 لا يوجد تطابق مؤكد مع الأدوية بلا باركود.";
+    } catch (e) { note.textContent = e.message === "NOURL" ? "البحث التلقائي غير مفعّل (الوسيط غير مربوط). اختر الدواء يدوياً." : "تعذر البحث التلقائي. اختر الدواء يدوياً."; }
+  })();
+}
 
 function prev() { const c = parseFloat($("#pCost").value); $("#salePrev").textContent = !(c >= 0) ? "" : mult ? `سعر البيع = ${fmt(r2(c * mult))} (الشراء × ${mult})` : "حدد معامل التسعير من لوحة التحكم لحساب سعر البيع"; }
 $("#pCost").oninput = prev;
@@ -252,7 +335,8 @@ function openProduct(m) {
   editing = m.id || null;
   $("#pTitle").textContent = editing ? "تعديل دواء" : (m.barcode ? "دواء جديد" : "دواء جديد (يدوي)");
   $("#pName").value = m.name || ""; $("#pCode").value = m.barcode || ""; $("#pCost").value = m.costPrice ?? "";
-  $("#pStock").value = m.stock ?? 0; $("#pSup").value = m.supplierId || ""; $("#pExp").value = m.expiry || ""; $("#lookNote").textContent = "";
+  $("#pStock").value = m.stock ?? 0; $("#pSup").value = m.supplierId || ""; $("#pExp").value = m.expiry || "";
+  $("#lookNote").textContent = editing && !m.barcode ? "هذا الدواء بلا باركود: امسح علبته من زر «امسح باركود» ليُربط." : "";
   $("#pDel").classList.toggle("hide", !editing); prev(); $("#pD").showModal();
   if (!editing && m.barcode) lookupName(); else setTimeout(() => (m.name ? $("#pCost") : $("#pName")).focus(), 150);
 }
@@ -264,15 +348,15 @@ $("#pSave").onclick = async () => {
   if (!name) return toast("اكتب اسم الدواء");
   if (!(cost >= 0)) return toast("اكتب سعر الشراء");
   if (!(stock >= 0)) return toast("المخزون غير صحيح");
-  const dup = barcode && meds.find(x => x.barcode === barcode && x.id !== editing);
-  if (dup) return toast("هذا الباركود مسجل للدواء: " + dup.name);
+  const dup = barcode && findByCode(meds, barcode);
+  if (dup && dup.id !== editing) return toast("هذا الباركود مسجل للدواء: " + dup.name);
   busy = true;
   try {
     const old = editing ? meds.find(x => x.id === editing) : null, now = Date.now();
     const id = editing || push(ref(db, base + "/medicines")).key;
-    const data = { name, barcode: barcode || null, costPrice: cost, salePrice: null, stock, supplierId: $("#pSup").value || null, expiry: $("#pExp").value || null, currency: CURRENCY, updatedAt: now };
+    const data = { name, barcode: barcode || null, needsBarcode: barcode ? null : (old ? (old.needsBarcode ?? null) : null), costPrice: cost, salePrice: null, stock, supplierId: $("#pSup").value || null, expiry: $("#pExp").value || null, currency: CURRENCY, updatedAt: now };
     if (!old) data.createdAt = now;
-    const up = {}; for (const k in data) up[`medicines/${id}/${k}`] = data[k];             // null يحذف الحقل
+    const up = {}; for (const k in data) up[`medicines/${id}/${k}`] = data[k];
     if (!old || old.costPrice !== cost) up[`salePriceHistory/${push(ref(db, base + "/salePriceHistory")).key}`] = { medicineId: id, name, previousPrice: old ? (old.costPrice ?? null) : null, newPrice: cost, reason: old ? "تعديل يدوي لسعر الشراء" : "دواء جديد", changedAt: now };
     await update(ref(db, base), up);
     $("#pD").close(); toast("تم الحفظ");
