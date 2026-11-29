@@ -67,14 +67,29 @@ a.chip span{font-size:13px;color:var(--mut)}
 .warnbox{background:#FBEBCF;color:#6b4300;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
 .warnbox a{color:var(--pri);font-weight:700}
 .stat .n small{font-size:13px;color:var(--mut);font-weight:500}
+html,body{overflow-x:hidden}
+.row>*{min-width:0}
+.bc{direction:ltr;text-align:start;overflow-wrap:anywhere;word-break:break-all;font-size:13px;color:var(--mut)}
+.card{overflow:hidden}
+b,.mut,span{overflow-wrap:anywhere}
+.hello{font-weight:800;color:var(--pri);margin-bottom:10px;font-size:19px}
+dialog.sheet{margin:auto auto 14px;width:min(94vw,440px);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.sheet::backdrop{background:rgba(0,0,0,.25)}
+.pulse{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-inline-end:8px;animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.25}}
+.bigcode{direction:ltr;text-align:center;font-weight:800;font-size:20px;background:var(--bg);border-radius:10px;padding:10px;overflow-wrap:anywhere;word-break:break-all;margin:10px 0}
+.badge.ok{background:#E3EFEC;color:var(--pri)}
+.qb{padding:8px 12px;font-size:14px}
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 <div id="toast"></div>
 <header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">سوا · البيع</span><span style="width:32px"></span></header>
 <div id="shade"></div>
-<aside id="side"><div class="top">سوا</div><a href="index.html" class="on">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+<aside id="side"><div class="top">سوا<div id="helloS" style="font-size:14px;font-weight:500;opacity:.9;margin-top:4px"></div></div><a href="index.html" class="on">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
 <main>
+<p class="hello" id="hello"></p>
 
   <div id="banner" class="warnbox hide">لم تحدد <b>معامل التسعير</b> بعد، فلا يمكن البيع. حدده من <a href="dashboard.html">لوحة التحكم</a>.</div>
   <div class="two">
@@ -94,6 +109,7 @@ a.chip span{font-size:13px;color:var(--mut)}
   <div id="cart"></div>
   <div class="card row"><div><div class="mut">الإجمالي</div><div class="price" style="font-size:26px" id="tot">0</div></div><button class="btn big" id="pay">إتمام البيع</button></div>
   <p class="mut" id="lastInv"></p>
+  <dialog id="nfD" class="sheet"><div id="nfBody"></div></dialog>
 
 </main>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -125,7 +141,7 @@ const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 86
 const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const r2 = n => Math.round(n * 100) / 100;
-const wUrl = () => { try { return localStorage.getItem(LS_URL) || ""; } catch (_) { return ""; } };
+const wUrl = () => String(window.SAWA_WORKER_URL || "").trim();   // الرابط في config.js فقط ولا يظهر في أي صفحة
 $("#bOut").onclick = () => signOut(auth);
 const toggleMenu = () => document.body.classList.toggle("menu");
 $("#menuBtn").onclick = toggleMenu; $("#shade").onclick = toggleMenu;
@@ -141,37 +157,60 @@ function tone(f, t0, d, type = "square", v = 0.15) {
 }
 const beep = ok => ok === false ? tone(300, 0, 0.35, "sawtooth") : tone(1800, 0, 0.12);            // قراءة باركود
 const bitbit = () => { tone(1000, 0, 0.06, "triangle", 0.2); tone(1000, 0.11, 0.06, "triangle", 0.2); };   // إضافة يدوية
-function cash() {                                                                                  // إتمام البيع: شششن (صوت الصندوق)
+function cash() {                                                 // "كا-تشينغ" صندوق نقود
   const a = AC(); if (!a) return;
-  const n = a.createBuffer(1, Math.floor(a.sampleRate * 0.15), a.sampleRate), d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const s = a.createBufferSource(); s.buffer = n; const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 5000;
-  const g = a.createGain(); g.gain.value = 0.5; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
-  tone(2093, 0.12, 0.8, "sine", 0.25); tone(3136, 0.12, 0.8, "sine", 0.18); tone(4186, 0.2, 0.6, "sine", 0.1);
+  const nz = (t0, d, f, v) => { const n = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate), x = n.getChannelData(0);
+    for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 2);
+    const s = a.createBufferSource(); s.buffer = n; const fl = a.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f;
+    const g = a.createGain(); g.gain.value = v; s.connect(fl); fl.connect(g); g.connect(a.destination); s.start(a.currentTime + t0); };
+  nz(0, 0.07, 1800, 1.1); tone(180, 0, 0.09, "sine", 0.5);          // "كا": نقرة الدرج
+  nz(0.09, 0.05, 3500, 0.7);
+  [[2093, .25], [2093 * 2.76, .14], [2093 * 5.4, .08], [2093 * 8.93, .04]].forEach(([f, v]) => tone(f, 0.16, 1.1, "sine", v));   // "تشينغ": جرس معدني
+  tone(2093, 0.34, 0.9, "sine", 0.12);
+}
+
+// ---------- الباركود: تحقق وتطبيع ----------
+const stripZ = c => String(c || "").replace(/\s/g, "").replace(/^0+(?=\d)/, "");
+function codeOK(c) {                                  // رقم تحقق EAN/UPC: القراءة الخاطئة تُتجاهل بدل أن تُعد "غير مسجل"
+  if (!/^\d+$/.test(c) || ![8, 12, 13].includes(c.length)) return true;
+  const d = c.split("").map(Number), chk = d.pop(); let s = 0; d.reverse().forEach((x, i) => s += x * (i % 2 === 0 ? 3 : 1));
+  return (10 - s % 10) % 10 === chk;
+}
+const findByCode = (arr, c) => arr.find(m => m.barcode && (m.barcode === c || stripZ(m.barcode) === stripZ(c)));
+async function callAI(messages) {
+  const url = wUrl(); if (!url) throw new Error("NOURL");
+  const tok = await auth.currentUser.getIdToken(); let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new Error("NET"); }
+  if (r.status === 429) throw new Error("RATE");
+  if (r.status === 401 || r.status === 403) throw new Error("AUTH");
+  if (!r.ok) throw new Error("HTTP" + r.status);
+  const j = await r.json();
+  return JSON.parse((j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim());
 }
 
 // ---------- الحساب والإعدادات المشتركة ----------
-let base = null, mult = null, profile = null, onMult = () => {};
+let base = null, mult = null, profile = null, userLabel = "", onMult = () => {};
+function hello() { const n = (profile && profile.name) || userLabel; ["#hello", "#helloS"].forEach(i => { const e = $(i); if (e) e.textContent = n ? "مرحباً، " + n : ""; }); }
 const priceOf = m => m.costPrice != null ? (mult ? r2(m.costPrice * mult) : null) : (m.salePrice ?? null);   // سعر البيع = سعر الشراء × المعامل
 function boot(cb) {
   onAuthStateChanged(auth, u => {
     if (!u) { location.replace("login.html"); return; }
-    base = "pharmacies/" + u.uid;
+    base = "pharmacies/" + u.uid; userLabel = (u.email || "").split("@")[0]; hello();
     onValue(ref(db, base + "/settings/multiplier"), s => { mult = s.val(); onMult(); }, fail);
-    onValue(ref(db, base + "/profile"), s => { profile = s.val(); }, fail);
+    onValue(ref(db, base + "/profile"), s => { profile = s.val(); hello(); }, fail);
     cb(u);
   });
 }
 
 
-let meds = [], cart = [], scanner = null, busy = false, multSeen = false;
+let meds = [], cart = [], scanner = null, busy = false, pending = null;
 boot(() => { onValue(ref(db, base + "/medicines"), s => { meds = list(s); renderSearch(); renderCart(); }, fail); });
-onMult = () => { multSeen = true; $("#banner").classList.toggle("hide", !!mult); renderSearch(); renderCart(); };
+onMult = () => { $("#banner").classList.toggle("hide", !!mult); renderSearch(); renderCart(); };
 
 // ---------- بحث يدوي ----------
 $("#bSearch").onclick = () => { unlockAudio(); $("#searchPanel").classList.toggle("hide"); if (!$("#searchPanel").classList.contains("hide")) $("#q").focus(); };
 $("#q").oninput = renderSearch;
-$("#q").onkeydown = e => { if (e.key === "Enter") { const c = $("#q").value.trim(); const m = meds.find(x => x.barcode === c); if (m) { addToCart(m, "manual"); $("#q").value = ""; renderSearch(); } } };
+$("#q").onkeydown = e => { if (e.key === "Enter") { const c = $("#q").value.trim(), m = findByCode(meds, c); if (m) { addToCart(m, "manual"); $("#q").value = ""; renderSearch(); } } };
 function renderSearch() {
   const q = $("#q").value.trim().toLowerCase();
   if (!q) { $("#results").innerHTML = '<p class="mut">اكتب اسم الدواء أو الباركود</p>'; return; }
@@ -190,15 +229,32 @@ async function startScan() {
   let last = "", lt = 0;
   try {
     await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 130 } }, code => {
-      const n = Date.now(); if (code === last && n - lt < 1800) return; last = code; lt = n;
-      if (navigator.vibrate) navigator.vibrate(60);
-      const m = meds.find(x => x.barcode === code);
-      if (!m) { beep(false); toast("باركود غير مسجل: " + code); setTimeout(() => { if (confirm("هذا الباركود غير مسجل. فتح صفحة التسجيل؟")) location.href = "products.html?barcode=" + encodeURIComponent(code); }, 300); return; }
-      beep(true); addToCart(m, "scan");
+      const raw = String(code).trim(), n = Date.now();
+      if (raw === last && n - lt < (pending === raw ? 900 : 1800)) return; last = raw; lt = n;
+      if (!codeOK(raw)) return;                           // قراءة غير دقيقة (رقم التحقق خاطئ): تُتجاهل
+      onScanned(raw);
     }, () => {});
   } catch (e) { await stopScan(); toast("تعذر فتح الكاميرا. اسمح بالكاميرا واستخدم رابط HTTPS."); }
 }
-async function stopScan() { try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {} scanner = null; $("#scanPanel").classList.add("hide"); }
+async function stopScan() { closeNf(); try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {} scanner = null; $("#scanPanel").classList.add("hide"); }
+function onScanned(code) {
+  if (navigator.vibrate) navigator.vibrate(60);
+  const m = findByCode(meds, code);
+  if (m) { closeNf(); beep(true); addToCart(m, "scan"); return; }
+  if (pending === code) { beep(false); showNf(code, true); return; }     // قراءتان متطابقتان: غير مسجل فعلاً
+  pending = code; beep(false); showNf(code, false);
+}
+function showNf(code, confirmed) {
+  $("#nfBody").innerHTML = confirmed
+    ? `<div style="text-align:center"><div style="font-size:42px">⚠️</div><h3 style="margin:4px 0">الباركود غير مسجل</h3><div class="bigcode">${esc(code)}</div><p class="mut">قرأته الكاميرا مرتين بنفس القيمة، فهو غير موجود في النظام فعلاً.</p></div>
+       <div class="two" style="margin:12px 0 0"><a class="btn big" href="products.html?barcode=${encodeURIComponent(code)}">➕ تسجيل الدواء</a><button class="btn ghost big" id="nfClose">إغلاق</button></div>`
+    : `<div style="text-align:center"><div style="margin:6px 0"><span class="pulse"></span><b>لم يُعثر على هذا الباركود</b></div><div class="bigcode">${esc(code)}</div><p class="mut">قد تكون القراءة غير دقيقة. وجّه الكاميرا إلى نفس الباركود <b>مرة أخرى</b> للتأكد قبل اعتباره غير مسجل.</p></div>
+       <button class="btn ghost" id="nfClose" style="width:100%;margin-top:8px">إلغاء</button>`;
+  if (!$("#nfD").open) $("#nfD").showModal();
+}
+$("#nfBody").onclick = e => { if (e.target.id === "nfClose") closeNf(); };
+$("#nfD").addEventListener("cancel", () => { pending = null; });
+function closeNf() { pending = null; if ($("#nfD").open) $("#nfD").close(); }
 
 // ---------- الفاتورة ----------
 function addToCart(m, how) {
@@ -231,10 +287,7 @@ async function ensurePrefix() {
     const n = prompt("اكتب اسمك بالأحرف الإنجليزية (مثال: Ahmed) لتبدأ به أرقام الفواتير:");
     if (n === null) return null;
     const letters = n.replace(/[^A-Za-z]/g, "");
-    if (/^[A-Za-z][A-Za-z .'-]*$/.test(n.trim()) && letters.length >= 3) {
-      const p = { name: n.trim(), prefix: letters.slice(0, 3).toUpperCase(), createdAt: Date.now() };
-      await set(ref(db, base + "/profile"), p); return p.prefix;
-    }
+    if (/^[A-Za-z][A-Za-z .'-]*$/.test(n.trim()) && letters.length >= 3) { const p = { name: n.trim(), prefix: letters.slice(0, 3).toUpperCase(), createdAt: Date.now() }; await set(ref(db, base + "/profile"), p); return p.prefix; }
     alert("أحرف إنجليزية فقط، 3 أحرف على الأقل.");
   }
   return null;
@@ -252,7 +305,7 @@ $("#pay").onclick = async () => {
       const r = await runTransaction(ref(db, `${base}/medicines/${i.id}/stock`), cur => (typeof cur === "number" && cur >= i.qty) ? cur - i.qty : undefined);
       if (!r.committed) throw new Error("المخزون غير كافٍ: " + m.name);
       done.push(i);
-      lines.push({ medicineId: m.id, name: m.name, barcode: m.barcode || null, qty: i.qty, unitPrice: price, unitCost: m.costPrice ?? null });   // لقطة السعر والتكلفة وقت البيع
+      lines.push({ medicineId: m.id, name: m.name, barcode: m.barcode || null, qty: i.qty, unitPrice: price, unitCost: m.costPrice ?? null });
     }
     const total = r2(lines.reduce((s, l) => s + l.qty * l.unitPrice, 0));
     const profit = r2(lines.filter(l => l.unitCost != null).reduce((s, l) => s + (l.unitPrice - l.unitCost) * l.qty, 0));
