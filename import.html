@@ -67,20 +67,33 @@ a.chip span{font-size:13px;color:var(--mut)}
 .warnbox{background:#FBEBCF;color:#6b4300;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
 .warnbox a{color:var(--pri);font-weight:700}
 .stat .n small{font-size:13px;color:var(--mut);font-weight:500}
+html,body{overflow-x:hidden}
+.row>*{min-width:0}
+.bc{direction:ltr;text-align:start;overflow-wrap:anywhere;word-break:break-all;font-size:13px;color:var(--mut)}
+.card{overflow:hidden}
+b,.mut,span{overflow-wrap:anywhere}
+.hello{font-weight:800;color:var(--pri);margin-bottom:10px;font-size:19px}
+dialog.sheet{margin:auto auto 14px;width:min(94vw,440px);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.sheet::backdrop{background:rgba(0,0,0,.25)}
+.pulse{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-inline-end:8px;animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.25}}
+.bigcode{direction:ltr;text-align:center;font-weight:800;font-size:20px;background:var(--bg);border-radius:10px;padding:10px;overflow-wrap:anywhere;word-break:break-all;margin:10px 0}
+.badge.ok{background:#E3EFEC;color:var(--pri)}
+.qb{padding:8px 12px;font-size:14px}
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 <div id="toast"></div>
 <header><button id="menuBtn" aria-label="القائمة">☰</button><span class="t">سوا · استيراد قوائم الأسعار</span><span style="width:32px"></span></header>
 <div id="shade"></div>
-<aside id="side"><div class="top">سوا</div><a href="index.html">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html" class="on">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
+<aside id="side"><div class="top">سوا<div id="helloS" style="font-size:14px;font-weight:500;opacity:.9;margin-top:4px"></div></div><a href="index.html">🛒 البيع</a><a href="dashboard.html">📊 لوحة التحكم</a><a href="products.html">💊 المنتجات والموزعون</a><a href="import.html" class="on">📄 استيراد قوائم الأسعار</a><a href="records.html">🧾 السجلات</a><div class="sp"></div><button class="lnk" id="bOut" style="color:var(--bad)">⎋ تسجيل الخروج</button></aside>
 <main>
+<p class="hello" id="hello"></p>
 
   <div class="card">
-    <b>ربط الذكاء الاصطناعي (Groq عبر Cloudflare)</b>
-    <label>رابط Worker</label>
-    <input id="wUrl" placeholder="https://sawa-groq.اسمك.workers.dev" dir="ltr">
-    <div class="row" style="margin-top:8px"><button class="btn" id="wSave" style="flex:1">حفظ</button><button class="btn ghost" id="wTest" style="flex:1">اختبار</button></div>
+    <b>الذكاء الاصطناعي (Groq)</b>
+    <button class="btn ghost" id="wTest" style="width:100%;margin-top:8px">اختبار الاتصال</button>
     <p class="mut" id="wMsg" style="margin-top:8px"></p>
     <label>السعر المعتمد من القوائم</label>
     <select id="ptype"><option value="wholesale">سعر الجملة (سعر الشراء)</option><option value="retail">سعر التجزئة</option></select>
@@ -105,7 +118,7 @@ a.chip span{font-size:13px;color:var(--mut)}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getDatabase, ref, onValue, update, get } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { getDatabase, ref, onValue, update, get, push } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAk5x_7BqnGq6VFdVcUs2ynJPaAdgeyJcU",
@@ -130,7 +143,7 @@ const daysLeft = m => Math.ceil((new Date(m.expiry + "T00:00:00") - today0) / 86
 const dateAr = t => new Date(t).toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const timeAr = t => new Date(t).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const r2 = n => Math.round(n * 100) / 100;
-const wUrl = () => { try { return localStorage.getItem(LS_URL) || ""; } catch (_) { return ""; } };
+const wUrl = () => String(window.SAWA_WORKER_URL || "").trim();   // الرابط في config.js فقط ولا يظهر في أي صفحة
 $("#bOut").onclick = () => signOut(auth);
 const toggleMenu = () => document.body.classList.toggle("menu");
 $("#menuBtn").onclick = toggleMenu; $("#shade").onclick = toggleMenu;
@@ -146,24 +159,47 @@ function tone(f, t0, d, type = "square", v = 0.15) {
 }
 const beep = ok => ok === false ? tone(300, 0, 0.35, "sawtooth") : tone(1800, 0, 0.12);            // قراءة باركود
 const bitbit = () => { tone(1000, 0, 0.06, "triangle", 0.2); tone(1000, 0.11, 0.06, "triangle", 0.2); };   // إضافة يدوية
-function cash() {                                                                                  // إتمام البيع: شششن (صوت الصندوق)
+function cash() {                                                 // "كا-تشينغ" صندوق نقود
   const a = AC(); if (!a) return;
-  const n = a.createBuffer(1, Math.floor(a.sampleRate * 0.15), a.sampleRate), d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const s = a.createBufferSource(); s.buffer = n; const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 5000;
-  const g = a.createGain(); g.gain.value = 0.5; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
-  tone(2093, 0.12, 0.8, "sine", 0.25); tone(3136, 0.12, 0.8, "sine", 0.18); tone(4186, 0.2, 0.6, "sine", 0.1);
+  const nz = (t0, d, f, v) => { const n = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate), x = n.getChannelData(0);
+    for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 2);
+    const s = a.createBufferSource(); s.buffer = n; const fl = a.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f;
+    const g = a.createGain(); g.gain.value = v; s.connect(fl); fl.connect(g); g.connect(a.destination); s.start(a.currentTime + t0); };
+  nz(0, 0.07, 1800, 1.1); tone(180, 0, 0.09, "sine", 0.5);          // "كا": نقرة الدرج
+  nz(0.09, 0.05, 3500, 0.7);
+  [[2093, .25], [2093 * 2.76, .14], [2093 * 5.4, .08], [2093 * 8.93, .04]].forEach(([f, v]) => tone(f, 0.16, 1.1, "sine", v));   // "تشينغ": جرس معدني
+  tone(2093, 0.34, 0.9, "sine", 0.12);
+}
+
+// ---------- الباركود: تحقق وتطبيع ----------
+const stripZ = c => String(c || "").replace(/\s/g, "").replace(/^0+(?=\d)/, "");
+function codeOK(c) {                                  // رقم تحقق EAN/UPC: القراءة الخاطئة تُتجاهل بدل أن تُعد "غير مسجل"
+  if (!/^\d+$/.test(c) || ![8, 12, 13].includes(c.length)) return true;
+  const d = c.split("").map(Number), chk = d.pop(); let s = 0; d.reverse().forEach((x, i) => s += x * (i % 2 === 0 ? 3 : 1));
+  return (10 - s % 10) % 10 === chk;
+}
+const findByCode = (arr, c) => arr.find(m => m.barcode && (m.barcode === c || stripZ(m.barcode) === stripZ(c)));
+async function callAI(messages) {
+  const url = wUrl(); if (!url) throw new Error("NOURL");
+  const tok = await auth.currentUser.getIdToken(); let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new Error("NET"); }
+  if (r.status === 429) throw new Error("RATE");
+  if (r.status === 401 || r.status === 403) throw new Error("AUTH");
+  if (!r.ok) throw new Error("HTTP" + r.status);
+  const j = await r.json();
+  return JSON.parse((j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim());
 }
 
 // ---------- الحساب والإعدادات المشتركة ----------
-let base = null, mult = null, profile = null, onMult = () => {};
+let base = null, mult = null, profile = null, userLabel = "", onMult = () => {};
+function hello() { const n = (profile && profile.name) || userLabel; ["#hello", "#helloS"].forEach(i => { const e = $(i); if (e) e.textContent = n ? "مرحباً، " + n : ""; }); }
 const priceOf = m => m.costPrice != null ? (mult ? r2(m.costPrice * mult) : null) : (m.salePrice ?? null);   // سعر البيع = سعر الشراء × المعامل
 function boot(cb) {
   onAuthStateChanged(auth, u => {
     if (!u) { location.replace("login.html"); return; }
-    base = "pharmacies/" + u.uid;
+    base = "pharmacies/" + u.uid; userLabel = (u.email || "").split("@")[0]; hello();
     onValue(ref(db, base + "/settings/multiplier"), s => { mult = s.val(); onMult(); }, fail);
-    onValue(ref(db, base + "/profile"), s => { profile = s.val(); }, fail);
+    onValue(ref(db, base + "/profile"), s => { profile = s.val(); hello(); }, fail);
     cb(u);
   });
 }
@@ -176,7 +212,7 @@ const tokKey = s => norm(s).split(" ").filter(Boolean).sort().join(" ");
 const hash = s => { let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36) + s.length.toString(36); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const TYPES = { wholesale: "جملة", retail: "تجزئة", unknown: "غير محدد" };
-$("#wUrl").value = wUrl();
+if (!wUrl()) $("#wMsg").textContent = "الوسيط غير مربوط بعد: ضع رابطه في ملف config.js.";
 try { $("#ptype").value = localStorage.getItem(LS_PT) || "wholesale"; } catch (_) {}
 $("#ptype").onchange = () => { try { localStorage.setItem(LS_PT, $("#ptype").value); } catch (_) {} };
 
@@ -189,18 +225,7 @@ boot(() => {
 const fillMeds = () => { $("#mMed").innerHTML = '<option value="">— اختر الدواء —</option>' + [...meds].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar")).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(""); };
 
 // ---------- الوسيط ----------
-async function callAI(messages) {
-  const url = $("#wUrl").value.trim() || wUrl(); if (!url) throw new Error("NOURL");
-  const tok = await auth.currentUser.getIdToken(); let r;
-  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new Error("NET"); }
-  if (r.status === 429) throw new Error("RATE");
-  if (r.status === 401 || r.status === 403) throw new Error("AUTH");
-  if (!r.ok) throw new Error("HTTP" + r.status);
-  const j = await r.json();
-  return JSON.parse((j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim());
-}
-const aiErr = e => ({ NOURL: "أدخل رابط الوسيط أولاً", NET: "تعذر الاتصال بالوسيط", RATE: "تم بلوغ حد الاستخدام المجاني، حاول لاحقاً", AUTH: "الوسيط رفض الطلب (تحقق من ALLOWED_ORIGIN والأسرار)" }[e.message] || (e instanceof SyntaxError ? "رد غير صالح من النموذج" : "خطأ: " + e.message));
-$("#wSave").onclick = () => { try { localStorage.setItem(LS_URL, $("#wUrl").value.trim()); toast("تم الحفظ"); refreshBtn(); } catch (_) { toast("تعذر الحفظ"); } };
+const aiErr = e => ({ NOURL: "الوسيط غير مربوط (config.js)", NET: "تعذر الاتصال بالوسيط", RATE: "تم بلوغ حد الاستخدام المجاني، حاول لاحقاً", AUTH: "الوسيط رفض الطلب (تحقق من ALLOWED_ORIGIN والأسرار)" }[e.message] || (e instanceof SyntaxError ? "رد غير صالح من النموذج" : "خطأ: " + e.message));
 $("#wTest").onclick = async () => { $("#wMsg").textContent = "جارٍ الاختبار..."; try { const r = await callAI([{ role: "user", content: 'Reply with this JSON only: {"ok":true}' }]); $("#wMsg").textContent = r.ok ? "✅ الاتصال بـ Groq يعمل" : "رد غير متوقع"; } catch (e) { $("#wMsg").textContent = "❌ " + aiErr(e); } };
 
 // ---------- قراءة PDF ----------
@@ -318,7 +343,7 @@ async function applyOffers(offers, ptype, saveAlias) {
 // ---------- زر واحد: قراءة + تحليل + تحديث ----------
 $("#update").onclick = async () => {
   if (busy) return;
-  if (!(($("#wUrl").value.trim()) || wUrl())) return toast("ضع رابط الوسيط أولاً");
+  if (!wUrl()) return toast("الوسيط غير مربوط بعد (ضع رابطه في config.js)");
   if (!meds.length) return toast("لا توجد أدوية مسجلة بالباركود لتحديث أسعارها");
   busy = true; refreshBtn(); renderFiles(); unmatched = [];
   const ptype = $("#ptype").value; let stopAll = false, tot = { applied: 0, changed: 0, skippedType: 0 }; const review = [];
@@ -349,9 +374,11 @@ function renderReport(review) {
   if (review) renderReport.review = review; review = renderReport.review || [];
   const sorted = [...meds].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   $("#report").innerHTML = (review.length ? `<div class="warnbox">للمراجعة (عبوات مختلفة، لم تُحدَّث): ${review.map(esc).join("، ")}</div>` : "")
-    + (unmatched.length ? `<h3>لم تطابق أي دواء مسجل (${unmatched.length})</h3><p class="mut">اختر الدواء الصحيح مرة واحدة ليُحفظ الاسم البديل ويُطبَّق السعر، وسيُعرف تلقائياً في القوائم القادمة. لا يُدمج شيء تلقائياً بالتشابه.</p>`
-      + unmatched.slice(0, 80).map((u, k) => `<div class="card"><div class="row"><b>${esc(u.name)}</b><span class="price">${fmt(u.price)}</span></div><div class="mut">${esc(u.supplier || "")} · ص${u.page}${u.packSize ? " · " + esc(u.packSize) : ""}</div>
-        <select data-um="${k}"><option value="">— اربط بدواء —</option>${sorted.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></div>`).join("") + (unmatched.length > 80 ? `<p class="mut">يظهر أول 80 فقط.</p>` : "") : "");
+    + (unmatched.length ? `<h3>لم تطابق أي دواء مسجل (${unmatched.length})</h3>
+      <p class="mut">قد تكون أدوية جديدة. زر الذكاء الاصطناعي يتأكد أنها أسماء أدوية حقيقية وغير مكررة ثم يضيفها <b>بلا باركود</b>، وتربط باركودها لاحقاً بمسح علبتها من صفحة المنتجات. لا يُدمج شيء تلقائياً بالتشابه.</p>
+      <button class="btn scan big" id="addNew" style="width:100%;margin-bottom:10px" ${busy ? "disabled" : ""}>🤖 تأكيد وإضافة كأدوية جديدة</button>`
+      + unmatched.slice(0, 80).map((u, k) => `<div class="card"><div class="row"><b>${esc(u.name)}</b><span class="price">${fmt(u.price)}</span></div><div class="mut">${esc(u.supplier || "")} · ص${u.page}${u.packSize ? " · " + esc(u.packSize) : ""}</div>${u.hint ? `<div class="mut">🤖 يشبه دواءً مسجلاً (اقتراح، تأكد منه)</div>` : ""}
+        <select data-um="${k}"><option value="">— اربط بدواء —</option>${sorted.map(m => `<option value="${esc(m.id)}" ${m.id === u.hint ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>`).join("") + (unmatched.length > 80 ? `<p class="mut">يظهر أول 80 فقط.</p>` : "") : "");
 }
 $("#report").onchange = async e => {
   const k = e.target.dataset.um; if (k === undefined || !e.target.value) return;
@@ -368,6 +395,42 @@ $("#mAdd").onclick = async () => {
   catch (e) { toast("تعذر الاعتماد: " + (e.code || e.message)); } finally { busy = false; }
 };
 renderFiles(); refreshBtn();
+
+// ---------- تأكيد الذكاء الاصطناعي ثم إضافة الأدوية الجديدة (بلا باركود) ----------
+$("#report").onclick = e => { if (e.target.id === "addNew") addNewVerified(); };
+async function addNewVerified() {
+  if (busy || !unmatched.length) return;
+  if (!wUrl()) return toast("الوسيط غير مربوط بعد (config.js)");
+  busy = true; renderReport(); toast("جارٍ التأكيد بالذكاء الاصطناعي...");
+  const ptype = $("#ptype").value, now = Date.now(), up = {}, existing = meds.map(m => m.name).slice(0, 600);
+  const seen = new Set(meds.map(m => norm(m.name))), removeSet = new Set(), supAdded = new Set();
+  let added = 0, ignored = 0, dups = 0;
+  try {
+    const cands = unmatched.slice();
+    for (let i = 0; i < cands.length; i += 40) {
+      const batch = cands.slice(i, i + 40).map((u, j) => ({ i: i + j, name: u.name, packSize: u.packSize }));
+      const res = await aiRetry([{ role: "system", content: 'You verify candidate pharmacy product names extracted from supplier price lists. For each candidate decide: valid=true only if it is a real medicine/product item name (not a header, total, note, address or garbage). duplicateOf = the EXACT name from the existing list if it is clearly the same product (same brand, strength and form), otherwise null. Never invent names. Return ONLY JSON {"results":[{"i":number,"valid":boolean,"duplicateOf":string|null}]}.' }, { role: "user", content: JSON.stringify({ existing, candidates: batch }) }], {});
+      const byI = {}; (res.results || []).forEach(r => byI[r.i] = r);
+      for (const b of batch) {
+        const u = cands[b.i], r = byI[b.i], key = norm(u.name);
+        if (!r || r.valid !== true) { ignored++; removeSet.add(u); continue; }
+        if (r.duplicateOf) { const hit = meds.find(m => norm(m.name) === norm(r.duplicateOf)); if (hit) { u.hint = hit.id; dups++; continue; } }
+        if (seen.has(key)) { removeSet.add(u); continue; }
+        seen.add(key);
+        const id = push(ref(db, base + "/medicines")).key, sup = sups.find(s => norm(s.name) === norm(u.supplier));
+        up[`medicines/${id}`] = { name: u.name, barcode: null, needsBarcode: true, costPrice: u.price, stock: 0, supplierId: sup ? sup.id : null, currency: CURRENCY, createdAt: now, updatedAt: now };
+        up[`supplierOffers/${hash(id + "|" + (u.supplier ? norm(u.supplier) : "file:" + u.file) + "|" + ptype)}`] = { medicineId: id, supplierName: u.supplier || "غير معروف", purchasePrice: u.price, priceType: ptype, packSize: u.packSize || null, currency: CURRENCY, sourceFile: u.file, sourcePage: u.page, rawText: u.raw || null, effectiveDate: now, status: "approved" };
+        up[`salePriceHistory/${hash(id + "|" + now)}`] = { medicineId: id, name: u.name, previousPrice: null, newPrice: u.price, reason: `دواء جديد من قائمة ${u.file}`, changedAt: now };
+        if (u.supplier && !sup && !supAdded.has(norm(u.supplier))) { supAdded.add(norm(u.supplier)); up[`suppliers/${hash(norm(u.supplier))}`] = { name: u.supplier, createdAt: now }; }
+        removeSet.add(u); added++;
+      }
+    }
+    if (added) await update(ref(db, base), up);
+    unmatched = unmatched.filter(u => !removeSet.has(u));
+    toast(`أُضيف ${added} دواء جديد بلا باركود` + (dups ? ` · ${dups} يشبه أدوية مسجلة (للمراجعة)` : "") + (ignored ? ` · تجاهل ${ignored} غير صالح` : ""));
+  } catch (e) { toast("لم تُضَف أدوية: " + aiErr(e)); }
+  busy = false; renderReport();
+}
 
 </script>
 </body>
