@@ -102,7 +102,10 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.25)}
   <label class="drop" for="files">📄 اضغط لاختيار ملفات PDF (عدة ملفات دفعة واحدة)</label>
   <input type="file" id="files" accept="application/pdf" multiple hidden>
   <div id="fileList" style="margin-top:12px"></div>
-  <button class="btn scan big" id="update" style="width:100%;margin-bottom:10px" disabled>🔄 تحديث الأسعار</button>
+  <button class="btn scan big" id="update" style="width:100%;margin-bottom:10px" disabled>🔍 تحليل الملفات</button>
+  <div id="preview"></div>
+  <button class="btn big hide" id="confirm" style="width:100%;margin-bottom:10px">✅ تأكيد وتحديث الأسعار</button>
+  <div id="held"></div>
   <div id="report"></div>
 
   <h3>إضافة سعر يدوي صغير</h3>
@@ -216,7 +219,7 @@ if (!wUrl()) $("#wMsg").textContent = "الوسيط غير مربوط بعد: ض
 try { $("#ptype").value = localStorage.getItem(LS_PT) || "wholesale"; } catch (_) {}
 $("#ptype").onchange = () => { try { localStorage.setItem(LS_PT, $("#ptype").value); } catch (_) {} };
 
-let meds = [], sups = [], aliases = {}, files = [], unmatched = [], busy = false;
+let meds = [], sups = [], aliases = {}, files = [], unmatched = [], held = [], busy = false;
 boot(() => {
   onValue(ref(db, base + "/medicines"), s => { meds = list(s); fillMeds(); renderReport(); }, fail);
   onValue(ref(db, base + "/suppliers"), s => { sups = list(s); }, fail);
@@ -225,8 +228,8 @@ boot(() => {
 const fillMeds = () => { $("#mMed").innerHTML = '<option value="">— اختر الدواء —</option>' + [...meds].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar")).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(""); };
 
 // ---------- الوسيط ----------
-const aiErr = e => ({ NOURL: "الوسيط غير مربوط (config.js)", NET: "تعذر الاتصال بالوسيط", RATE: "تم بلوغ حد الاستخدام المجاني، حاول لاحقاً", AUTH: "الوسيط رفض الطلب (تحقق من ALLOWED_ORIGIN والأسرار)" }[e.message] || (e instanceof SyntaxError ? "رد غير صالح من النموذج" : "خطأ: " + e.message));
-$("#wTest").onclick = async () => { $("#wMsg").textContent = "جارٍ الاختبار..."; try { const r = await callAI([{ role: "user", content: 'Reply with this JSON only: {"ok":true}' }]); $("#wMsg").textContent = r.ok ? "✅ الاتصال بـ Groq يعمل" : "رد غير متوقع"; } catch (e) { $("#wMsg").textContent = "❌ " + aiErr(e); } };
+const aiErr = e => { const m = { NOURL: "الوسيط غير مربوط (config.js)", NET: "تعذر الاتصال بالوسيط", RATE: "بلغنا حد Groq المجاني حتى بعد الانتظار", AUTH: "الوسيط رفض الطلب (ALLOWED_ORIGIN أو الأسرار أو مفتاح Firebase)", TRUNC: "انقطع رد النموذج قبل اكتماله (حد الرموز)", BADJSON: "رد النموذج ليس JSON صالحاً", BADBODY: "رد الوسيط ليس بالصيغة المتوقعة" }[e.message]; return (m || "خطأ: " + e.message) + (e.detail ? " — " + String(e.detail).slice(0, 160) : ""); };
+$("#wTest").onclick = async () => { $("#wMsg").textContent = "جارٍ الاختبار..."; try { const r = await aiCall([{ role: "user", content: 'Reply with this JSON only: {"ok":true}' }]); $("#wMsg").textContent = r.ok ? "✅ الاتصال بـ Groq يعمل" : "رد غير متوقع"; } catch (e) { $("#wMsg").textContent = "❌ " + aiErr(e); } };
 
 // ---------- قراءة PDF ----------
 $("#files").onchange = async e => {
@@ -242,11 +245,11 @@ async function readPdf(f) {
   try {
     for (let p = 1; p <= pdf.numPages; p++) {
       const tc = await (await pdf.getPage(p)).getTextContent();
-      const its = tc.items.filter(i => i.str.trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], y: i.transform[5] }));
+      const its = tc.items.filter(i => i.str.trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], y: i.transform[5], w: i.width || 0 }));
       its.sort((a, b) => b.y - a.y || a.x - b.x);
       const rows = [];
       for (const it of its) { const l = rows[rows.length - 1]; if (l && Math.abs(l.y - it.y) <= 3) l.c.push(it); else rows.push({ y: it.y, c: [it] }); }
-      rows.forEach((r, i) => { r.c.sort((a, b) => a.x - b.x); const text = r.c.map(c => c.s).join(" | "); chars += text.length; f.rows.push({ p, r: i + 1, text }); });
+      rows.forEach((r, i) => { const cells = mergeCells(r.c), text = cells.map(c => c.s).join(" | "); chars += text.length; f.rows.push({ p, r: i + 1, text, cells }); });
       if (p % 2 === 0) { f.msg = `قراءة ${p}/${pdf.numPages}`; renderFiles(); }
     }
   } catch (_) { f.status = "corrupt"; return; }
@@ -264,39 +267,288 @@ $("#fileList").onclick = e => { const id = e.target.dataset.rm; if (id && !busy)
 const refreshBtn = () => { $("#update").disabled = busy || !files.some(f => f.status === "ready" && !f.applied); };
 
 // ---------- التحليل بـ Groq ----------
-const SYS = `You extract pharmacy price-list rows from raw PDF text lines. Each line looks like "p3r18: cell | cell | cell".
-Return ONLY a JSON object: {"currentSupplier": string|null, "items":[{"line":"p3r18","name":string,"price":number|null,"priceType":"wholesale"|"retail"|"unknown","packSize":string|null,"expiry":"YYYY-MM"|null,"supplier":string|null}]}.
-Rules: never invent data; use null when a value is absent. Do not assume the first column is the name or the last is the price; infer the columns from the header sample. If a row has several price columns (for example wholesale and retail), output one item per price with its own priceType. A line that is only a company/supplier name sets currentSupplier for the following rows until another appears. Skip headers, totals and empty rows. Remove thousands separators from prices. Keep product names exactly as written.`;
+// <PURE> دوال نقية قابلة للاختبار: لا تلمس الصفحة ولا الشبكة
+const AR_DIG = "٠١٢٣٤٥٦٧٨٩";
+function parseNum(t) {
+  t = String(t || "").trim();
+  if (!/^[A-Za-z$£€]{0,4}\s*[\d٠-٩][\d٠-٩.,٬٫]*\s*[A-Za-z]{0,4}$/.test(t)) return null;
+  const n = t.match(/[\d٠-٩][\d٠-٩.,٬٫]*/)[0].replace(/[٠-٩]/g, d => AR_DIG.indexOf(d)).replace(/٬/g, ",").replace(/٫/g, ".");
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(n)) return parseFloat(n.replace(/,/g, ""));
+  if (/^\d+(\.\d+)?$/.test(n)) return parseFloat(n);
+  return null;                                                   // غامض مثل 5,5 أو 1.250,50: لا نخمّن
+}
+function mergeCells(items) {
+  const s = [...items].sort((a, b) => a.x - b.x), out = [];
+  for (const c of s) { const l = out[out.length - 1];
+    if (l && c.x - (l.x + l.w) < 3) { l.s += (c.x - (l.x + l.w) > 0.8 ? " " : "") + c.s; l.w = Math.max(l.w, c.x + c.w - l.x); }
+    else out.push({ s: c.s, x: c.x, w: c.w }); }
+  return out;
+}
+const ROLES = ["name", "price", "packSize", "expiry", "unit", "index", "qty", "ignore"];
+function locateColumns(rows, rec) {
+  const want = ((rec && rec.columns) || []).filter(c => c && typeof c.header === "string" && norm(c.header));
+  if (want.length < 2) return null;
+  let best = null;
+  for (let i = 0; i < Math.min(rows.length, 80); i++) {
+    const used = new Set(), hit = [];
+    for (const c of want) { const k = rows[i].cells.findIndex((x, j) => !used.has(j) && norm(x.s) === norm(c.header)); if (k >= 0) { used.add(k); hit.push({ c, cell: rows[i].cells[k] }); } }
+    if (!best || hit.length > best.hit.length) best = { i, hit };
+  }
+  if (!best || best.hit.length < Math.max(2, Math.ceil(want.length * 0.6))) return null;
+  const cols = best.hit.map(({ c, cell }) => ({ header: c.header, role: ROLES.includes(c.role) ? c.role : "ignore", priceType: c.priceType === "wholesale" || c.priceType === "retail" ? c.priceType : "unknown", center: cell.x + cell.w / 2 })).sort((a, b) => a.center - b.center);
+  if (!cols.some(c => c.role === "name") || !cols.some(c => c.role === "price")) return null;
+  cols.forEach((c, i) => { c.lo = i ? (cols[i - 1].center + c.center) / 2 : -Infinity; c.hi = i < cols.length - 1 ? (c.center + cols[i + 1].center) / 2 : Infinity; });
+  return cols;
+}
+function parseRows(rows, cols) {
+  const need = Math.max(2, Math.ceil(cols.length * 0.6)), hdrs = cols.map(c => norm(c.header));
+  const out = [], singles = [], bad = [], stats = { itemRows: 0, bad: 0, noPrice: 0, ignored: 0, headers: 0 };
+  for (const r of rows) {
+    const ns = new Set(r.cells.map(c => norm(c.s)));
+    if (hdrs.filter(h => ns.has(h)).length >= need) { stats.headers++; out.push({ kind: "hdr", r }); continue; }
+    const by = cols.map(() => []);
+    for (const c of r.cells) {
+      let k = -1, bo = 0;
+      cols.forEach((col, j) => { const o = Math.min(c.x + c.w, col.hi) - Math.max(c.x, col.lo); if (o > bo) { bo = o; k = j; } });
+      if (k < 0) { const mid = c.x + c.w / 2; k = cols.findIndex(col => mid >= col.lo && mid < col.hi); }
+      if (k >= 0) by[k].push(c);
+    }
+    const textOf = k => by[k].map(c => c.s).join(" ").trim();
+    const nameText = cols.map((c, k) => c.role === "name" ? textOf(k) : "").filter(Boolean).join(" ").trim();
+    const letters = /[A-Za-z\u0600-\u06FF]{2,}/.test(nameText);
+    const priceCells = cols.map((c, k) => ({ k, c, t: c.role === "price" ? textOf(k) : "" })).filter(x => x.t);
+    const nonEmpty = by.filter(a => a.length).length;
+    const pack = cols.map((c, k) => (c.role === "packSize" || c.role === "unit") ? textOf(k) : "").filter(Boolean).join(" ").trim();
+    const expT = cols.map((c, k) => c.role === "expiry" ? textOf(k) : "").filter(Boolean)[0] || "";
+    if (letters && priceCells.length) {
+      const prices = priceCells.map(x => ({ priceType: x.c.priceType, v: parseNum(x.t), t: x.t }));
+      if (prices.some(p => p.v === null)) bad.push(`ص${r.p}: ${r.text}`);
+      if (prices.every(p => p.v === null)) { stats.bad++; out.push({ kind: "skip", r }); continue; }
+      stats.itemRows++; out.push({ kind: "item", r, nameText, prices, pack, exp: expT });
+    } else if (letters && nonEmpty <= 1) { singles.push(out.length); out.push({ kind: "single", r, text: nameText }); }
+    else if (letters) { stats.noPrice++; out.push({ kind: "skip", r }); }
+    else { stats.ignored++; out.push({ kind: "skip", r }); }
+  }
+  return { out, singles, bad, stats };
+}
+function parseExpiry(t) {
+  t = String(t || "").trim(); let m;
+  if ((m = t.match(/^(\d{1,2})[\/\-.](\d{4})$/))) return m[2] + "-" + m[1].padStart(2, "0");
+  if ((m = t.match(/^(\d{4})[\/\-.](\d{1,2})(?:[\/\-.]\d{1,2})?$/))) return m[1] + "-" + m[2].padStart(2, "0");
+  if ((m = t.match(/^\d{1,2}[\/\-.](\d{1,2})[\/\-.](\d{4})$/))) return m[2] + "-" + m[1].padStart(2, "0");
+  return null;                                                    // لا نخترع تاريخاً
+}
+function buildItems(out, labels) {
+  const items = []; let supplier = null, last = [];
+  out.forEach((e, j) => {
+    if (e.kind === "single") {
+      const k = labels[j] || "noise";
+      if (k === "supplier") { supplier = e.text; last = []; }
+      else if (k === "continuation" && last.length) last.forEach(it => it.name = (it.name + " " + e.text).trim());
+      else last = [];
+      return;
+    }
+    if (e.kind !== "item") { last = []; return; }
+    last = [];
+    for (const p of e.prices) { if (p.v === null) continue;
+      const it = { name: e.nameText, price: p.v, priceType: p.priceType, packSize: e.pack || null, expiry: parseExpiry(e.exp), supplier, page: e.r.p, raw: e.r.text, warn: [] };
+      items.push(it); last.push(it); }
+  });
+  return items;
+}
+function quality(P, nRows, items) {
+  const reasons = [], s = P.stats, cand = s.itemRows + s.bad, cov = cand ? s.itemRows / cand : 0;
+  if (items.length < 3) reasons.push("عدد المنتجات المفهومة قليل جداً");
+  if (cov < 0.8) reasons.push(`تغطية الأسعار ${Math.round(cov * 100)}% فقط`);
+  if (s.itemRows < 0.35 * nRows) reasons.push("صفوف المنتجات قليلة مقارنة بما قُرئ من الملف");
+  return { ok: reasons.length === 0, reasons, cov };
+}
+function postChecks(items, medsArr, matchFn) {
+  const byType = {}; items.forEach(i => (byType[i.priceType] ||= []).push(i.price));
+  const medians = {}; for (const t in byType) { const s = byType[t].filter(p => p > 0).sort((a, b) => a - b); medians[t] = s.length ? s[Math.floor(s.length / 2)] : 0; }
+  const seen = {}; const key = i => norm(i.name) + "|" + norm(i.supplier || "") + "|" + i.priceType;
+  items.forEach(i => (seen[key(i)] ||= new Set()).add(i.price));
+  items.forEach(i => {
+    i.warn = [];
+    if (!(i.price > 0)) i.warn.push("السعر صفر");
+    const m = medians[i.priceType];
+    if (m && i.price > 0 && (i.price > m * 50 || i.price < m / 50)) i.warn.push("السعر بعيد جداً عن بقية أسعار الملف");
+    if (seen[key(i)].size > 1) i.warn.push("سعران مختلفان لنفس الصنف في الملف");
+    i.medId = matchFn(i.name);
+    const cur = i.medId && medsArr.find(x => x.id === i.medId);
+    if (cur && cur.costPrice > 0 && i.price > 0 && (i.price / cur.costPrice > 3 || i.price / cur.costPrice < 1 / 3)) i.warn.push(`يختلف كثيراً عن سعر الشراء الحالي (${cur.costPrice})`);
+    i.sel = !!i.medId && i.warn.length === 0;
+  });
+}
+// </PURE>
+
+// ---------- وصل الذكاء الاصطناعي ----------
+class AIErr extends Error { constructor(code, detail) { super(code); this.detail = detail || ""; } }
+async function aiCall(messages) {
+  const url = wUrl(); if (!url) throw new AIErr("NOURL");
+  const tok = await auth.currentUser.getIdToken(); let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ messages, json: true }) }); } catch (_) { throw new AIErr("NET"); }
+  const body = await r.text();
+  if (r.status === 429) throw new AIErr("RATE", body.slice(0, 160));
+  if (r.status === 401 || r.status === 403) throw new AIErr("AUTH", body.slice(0, 160));
+  if (!r.ok) throw new AIErr("HTTP" + r.status, body.slice(0, 200));
+  let j; try { j = JSON.parse(body); } catch (_) { throw new AIErr("BADBODY", body.slice(0, 200)); }
+  const ch = j.choices && j.choices[0], content = (ch && ch.message && ch.message.content) || "";
+  try { return JSON.parse(String(content).replace(/```json|```/g, "").trim()); }
+  catch (_) { throw new AIErr(ch && ch.finish_reason === "length" ? "TRUNC" : "BADJSON", String(content).slice(0, 200) || "(رد فارغ)"); }
+}
 async function aiRetry(msgs, f) {
   for (let t = 0; t < 4; t++) {
-    try { return await callAI(msgs); }
+    try { return await aiCall(msgs); }
     catch (e) {
-      if (e.message === "RATE" && t < 3) { f.msg = "بلغنا حد الاستخدام، انتظار 25 ثانية ثم المتابعة..."; renderFiles(); await sleep(25000); f.msg = ""; continue; }
-      if (e instanceof SyntaxError && t < 1) continue;
+      if (e.message === "RATE" && t < 3) { for (let s = 30; s > 0; s--) { f.msg = `بلغنا حد Groq، انتظار ${s} ثانية ثم نتابع تلقائياً...`; renderFiles(); await sleep(1000); } f.msg = ""; continue; }
+      if ((e.message === "BADJSON" || e.message === "TRUNC") && t < 1) continue;
       throw e;
     }
   }
 }
-async function analyze(f) {
-  f.ai = "running"; f.items = []; f.msg = ""; renderFiles();
+
+// ---------- 1) وصفة الجدول: Groq يفهم التصميم مرة واحدة، والمتصفح يقرأ كل الصفوف ----------
+const RECIPE_SYS = `You analyse the layout of a pharmacy price-list table from sample rows. Each row looks like "p1r5: x:text | x:text" where x is the horizontal position of the cell.
+Return ONLY JSON: {"columns":[{"header":string,"role":"name"|"price"|"packSize"|"expiry"|"unit"|"index"|"qty"|"ignore","priceType":"wholesale"|"retail"|"unknown"|null}]}.
+Rules: copy each header text EXACTLY as it appears in one cell of the header row. Include every header cell of that row. Use role "price" only for a column holding a price of the product (unit or pack price), never a total or quantity. For price columns set priceType from the header wording (Wholesale/Whole/Net/Distributor = wholesale, Retail/Public = retail, otherwise unknown). Never invent columns or headers. If there is no header row return {"columns":[]}.`;
+const SINGLES_SYS = `You classify single-cell lines found in a pharmacy price-list table. Input: a JSON array of {i,line,prev,next}.
+kind="supplier" if the line is a company/distributor name that introduces the product rows after it; "continuation" if it is the continuation of the previous product name wrapped onto a new line; "noise" for anything else (page numbers, totals, notes, titles, addresses). Use prev/next as context. If unsure use "noise". Never guess.
+Return ONLY JSON: {"labels":[{"i":number,"kind":"supplier"|"continuation"|"noise"}]}.`;
+const FALLBACK_SYS = `You extract pharmacy price-list rows from raw PDF text lines. Each line looks like "p3r18: cell | cell | cell".
+Return ONLY a JSON object: {"currentSupplier": string|null, "items":[{"line":"p3r18","name":string,"price":number|null,"priceType":"wholesale"|"retail"|"unknown","packSize":string|null,"expiry":"YYYY-MM"|null,"supplier":string|null}]}.
+Rules: never invent data; use null when a value is absent. Do not assume the first column is the name or the last is the price; infer the columns from the header sample. If a row has several price columns (for example wholesale and retail), output one item per price with its own priceType. A line that is only a company/supplier name sets currentSupplier for the following rows until another appears. Skip headers, totals and empty rows. Remove thousands separators from prices. Keep product names exactly as written.`;
+
+async function labelSingles(f, P) {
+  const labels = {}, idxs = P.singles.slice(0, 120);
+  for (let i = 0; i < idxs.length; i += 40) {
+    const part = idxs.slice(i, i + 40).map((j, n) => ({ i: i + n, line: P.out[j].text, prev: ((P.out[j - 1] && P.out[j - 1].r && P.out[j - 1].r.text) || "").slice(0, 120), next: ((P.out[j + 1] && P.out[j + 1].r && P.out[j + 1].r.text) || "").slice(0, 120) }));
+    f.msg = "تصنيف أسماء الموردين..."; renderFiles();
+    const res = await aiRetry([{ role: "system", content: SINGLES_SYS }, { role: "user", content: JSON.stringify(part) }], f);
+    (res.labels || []).forEach(l => { if (l && ["supplier", "continuation", "noise"].includes(l.kind) && idxs[l.i] !== undefined) labels[idxs[l.i]] = l.kind; });
+  }
+  if (P.singles.length > 120) f.warnings.push("أكثر من 120 سطراً مفرداً: صُنِّف أول 120 فقط، وقد تُفقد أسماء موردين");
+  return labels;
+}
+async function tryRecipe(f) {
+  const sample = f.rows.slice(0, 30).map(r => `p${r.p}r${r.r}: ` + r.cells.map(c => `${Math.round(c.x)}:${c.s}`).join(" | ")).join("\n");
+  f.msg = "فهم تصميم الجدول..."; renderFiles();
+  const rec = await aiRetry([{ role: "system", content: RECIPE_SYS }, { role: "user", content: sample }], f);
+  const cols = locateColumns(f.rows, rec);
+  if (!cols) { f.fallbackWhy = "لم يُعثر على صف العناوين بالأسماء التي أعادها النموذج"; return false; }
+  const P = parseRows(f.rows, cols);
+  const labels = P.singles.length ? await labelSingles(f, P) : {};
+  const items = buildItems(P.out, labels), q = quality(P, f.rows.length, items);
+  if (!q.ok) { f.fallbackWhy = q.reasons.join("، "); return false; }
+  f.items = items; f.mode = "recipe"; f.rec = cols.map(c => ({ header: c.header, role: c.role, priceType: c.priceType }));
+  f.stats = { ...P.stats, singles: P.singles.length }; f.badRows = P.bad.slice(0, 8);
+  if (!items.some(i => i.supplier)) f.warnings.push("لم يُكتشف اسم مورد في هذا الملف، ستُسجَّل العروض باسم «غير معروف»");
+  return true;
+}
+
+// ---------- 2) الطريقة الاحتياطية (أبطأ): قطع صغيرة ----------
+async function fallbackAnalyze(f) {
   const header = f.rows.slice(0, 12).map(r => r.text).join("\n"), chunks = []; let cur = [], len = 0;
-  for (const r of f.rows) { if (cur.length >= 60 || len > 6000) { chunks.push(cur); cur = []; len = 0; } cur.push(r); len += r.text.length; }
+  for (const r of f.rows) { if (cur.length >= 25 || len > 3500) { chunks.push(cur); cur = []; len = 0; } cur.push(r); len += r.text.length; }
   if (cur.length) chunks.push(cur);
   const byLine = {}; f.rows.forEach(r => byLine[`p${r.p}r${r.r}`] = r);
   let supplier = null; const items = [];
   for (let i = 0; i < chunks.length; i++) {
-    f.msg = `تحليل الجزء ${i + 1} من ${chunks.length}`; renderFiles();
-    const res = await aiRetry([{ role: "system", content: SYS }, { role: "user", content: `Header sample:\n${header}\n\nSupplier detected so far: ${supplier || "none"}\n\nLines:\n` + chunks[i].map(r => `p${r.p}r${r.r}: ${r.text}`).join("\n") }], f);
+    f.msg = `الطريقة الاحتياطية: جزء ${i + 1} من ${chunks.length}`; renderFiles();
+    const res = await aiRetry([{ role: "system", content: FALLBACK_SYS }, { role: "user", content: `Header sample:\n${header}\n\nSupplier detected so far: ${supplier || "none"}\n\nLines:\n` + chunks[i].map(r => `p${r.p}r${r.r}: ${r.text}`).join("\n") }], f);
     if (res.currentSupplier) supplier = res.currentSupplier;
     for (const it of (res.items || [])) {
       const src = it && byLine[it.line]; if (!src || typeof it.name !== "string" || !it.name.trim()) continue;
       const price = typeof it.price === "number" && isFinite(it.price) && it.price >= 0 ? it.price : null;
-      items.push({ name: it.name.trim(), price, priceType: TYPES[it.priceType] ? it.priceType : "unknown", packSize: it.packSize || null, expiry: it.expiry || null, supplier: it.supplier || res.currentSupplier || supplier, page: src.p, raw: src.text });
+      items.push({ name: it.name.trim(), price, priceType: TYPES[it.priceType] ? it.priceType : "unknown", packSize: it.packSize || null, expiry: it.expiry || null, supplier: it.supplier || res.currentSupplier || supplier, page: src.p, raw: src.text, warn: [] });
     }
-    await sleep(400);
+    await sleep(1500);
   }
-  f.items = items; f.msg = ""; f.ai = "done";      // لا يُطبَّق شيء قبل اكتمال تحليل الملف كله
+  f.items = items; f.mode = "fallback"; f.rec = null; f.stats = null; f.badRows = [];
 }
+async function processFile(f) {
+  f.ai = "running"; f.items = []; f.warnings = []; f.mode = ""; f.msg = ""; f.rec = null; f.stats = null; f.badRows = []; f.fallbackWhy = ""; f.fbConfirmed = false; f.stat = null; renderFiles();
+  let ok = false;
+  try { ok = await tryRecipe(f); }
+  catch (e) { if (["RATE", "AUTH", "NOURL", "NET"].includes(e.message)) throw e; f.fallbackWhy = "تعذر فهم التصميم: " + aiErr(e); }
+  if (!ok) { f.items = []; await fallbackAnalyze(f); f.warnings.push("استُخدمت الطريقة الاحتياطية لأن: " + f.fallbackWhy + ". راجع المعاينة بعناية قبل التأكيد."); }
+  postChecks(f.items, meds, matcher());
+  f.ai = "done"; f.msg = "";
+}
+
+// ---------- زر التحليل: لا يُطبَّق أي سعر هنا ----------
+$("#update").onclick = async () => {
+  if (busy) return;
+  if (!wUrl()) return toast("الوسيط غير مربوط بعد (ضع رابطه في config.js)");
+  if (!meds.length) return toast("لا توجد أدوية مسجلة بالباركود لتحديث أسعارها");
+  busy = true; refreshBtn(); unmatched = []; held = []; renderHeld(); renderReport([]);
+  for (const f of files.filter(x => x.status === "ready" && !x.applied)) {
+    try { await processFile(f); }
+    catch (e) { f.ai = "error"; f.items = []; f.msg = aiErr(e) + " — لم يُحدَّث شيء من هذا الملف"; renderFiles(); if (e.message === "RATE") break; }
+    renderFiles(); renderPreview();
+  }
+  busy = false; refreshBtn(); renderFiles(); renderPreview();
+  toast("انتهى التحليل. راجع المعاينة ثم اضغط «تأكيد وتحديث الأسعار». لم يُغيَّر أي سعر بعد.");
+};
+
+// ---------- المعاينة قبل التطبيق ----------
+const ROLE_AR = { name: "اسم الدواء", price: "سعر", packSize: "العبوة", expiry: "الصلاحية", unit: "الوحدة", index: "رقم", qty: "كمية", ignore: "تجاهل" };
+function renderPreview() {
+  const fs = files.filter(f => f.ai === "done" && !f.applied);
+  $("#confirm").classList.toggle("hide", !fs.length); $("#confirm").disabled = busy;
+  $("#preview").innerHTML = fs.map(f => {
+    const matched = f.items.filter(i => i.medId).length, flagged = f.items.filter(i => i.warn.length && i.medId);
+    const sups2 = [...new Set(f.items.map(i => i.supplier).filter(Boolean))], types = [...new Set(f.items.map(i => TYPES[i.priceType]))];
+    return `<div class="card"><div class="row"><b style="word-break:break-all">${esc(f.name)}</b><span class="badge ${f.mode === "recipe" ? "ok" : "bad"}">${f.mode === "recipe" ? "فُهم التصميم" : "طريقة احتياطية"}</span></div>
+      <div class="mut">${f.items.length} سعراً مفهوماً · ${matched} مطابق لأدوية مسجلة · ${f.items.length - matched} غير مطابق${f.stats ? " · تجاهل " + (f.stats.ignored + f.stats.noPrice) + " صف" : ""}</div>
+      <div class="mut">أنواع الأسعار: ${esc(types.join("، ") || "—")} · الاعتماد حسب اختيارك أعلاه</div>
+      ${f.rec ? `<details style="margin-top:6px"><summary class="mut">الأعمدة التي فُهمت</summary>${f.rec.map(c => `<div class="mut">${esc(c.header)} ← ${ROLE_AR[c.role] || c.role}${c.role === "price" ? " (" + TYPES[c.priceType] + ")" : ""}</div>`).join("")}</details>` : ""}
+      <div class="mut" style="margin-top:6px">الموردون: ${sups2.length ? esc(sups2.slice(0, 8).join("، ")) + (sups2.length > 8 ? " …" : "") : "لم يُكتشف"}</div>
+      ${f.warnings.map(w => `<div style="color:var(--bad);font-size:14px;margin-top:6px">⚠️ ${esc(w)}</div>`).join("")}
+      ${f.mode === "fallback" ? `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:8px"><input type="checkbox" style="width:auto;margin:0" data-fb="${f.id}" ${f.fbConfirmed ? "checked" : ""}> راجعت العينة وأوافق على تطبيق نتائج الطريقة الاحتياطية</label>` : ""}
+      <details style="margin-top:6px" open><summary class="mut">عينة مما فُهم</summary>${f.items.slice(0, 6).map(i => `<div class="row mut" style="margin-top:4px"><span>${esc(i.name)} · ${esc(i.supplier || "—")} · ${TYPES[i.priceType]}</span><b>${fmt(i.price)}</b></div>`).join("")}</details>
+      ${f.badRows && f.badRows.length ? `<details style="margin-top:6px"><summary class="mut">صفوف لم تُفهم أسعارها (${f.badRows.length}) ولن تُطبَّق</summary><pre style="white-space:pre-wrap;font-size:12px;direction:ltr;text-align:left">${esc(f.badRows.join("\n"))}</pre></details>` : ""}
+      ${flagged.length ? `<h3 style="font-size:15px;margin:10px 0 4px">⚠️ مطابقة لكن بتحذير (محجوزة ما لم تحدد)</h3>${f.items.map((i, k) => i.warn.length && i.medId ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px;color:var(--ink)"><input type="checkbox" style="width:auto;margin:3px 0 0" data-fl="${f.id}:${k}" ${i.sel ? "checked" : ""}><span><b>${esc(i.name)}</b> ${fmt(i.price)}<br><span style="color:var(--bad);font-size:13px">${esc(i.warn.join(" · "))}</span></span></label>` : "").join("")}` : ""}</div>`;
+  }).join("");
+}
+$("#preview").onchange = e => {
+  const t = e.target;
+  if (t.dataset.fb) files.find(x => x.id === t.dataset.fb).fbConfirmed = t.checked;
+  if (t.dataset.fl) { const [fid, k] = t.dataset.fl.split(":"); files.find(x => x.id === fid).items[+k].sel = t.checked; }
+};
+function renderHeld() {
+  $("#held").innerHTML = held.length ? `<div class="warnbox"><b>محجوزة بسبب تحذيرات (${held.length}) ولم تُطبَّق:</b>${held.slice(0, 30).map(h => `<div style="margin-top:6px">${esc(h.name)} · ${fmt(h.price)} · ${esc(h.supplier || "")}<br><span style="font-size:13px">${esc((h.reasons || []).join(" · "))}</span></div>`).join("")}${held.length > 30 ? "<div>…</div>" : ""}</div>` : "";
+}
+
+// ---------- زر التأكيد: التطبيق الفعلي ----------
+$("#confirm").onclick = async () => {
+  if (busy) return;
+  const ptype = $("#ptype").value, fs = files.filter(f => f.ai === "done" && !f.applied);
+  if (!fs.length) return;
+  if (!confirm(`سيُحدَّث سعر الشراء (${TYPES[ptype]}) للأدوية المطابقة فقط، وتُحجَز الصفوف ذات التحذيرات. متابعة؟`)) return;
+  busy = true; $("#confirm").disabled = true; unmatched = []; held = [];
+  const review = []; let totApplied = 0, totChanged = 0;
+  try {
+    for (const f of fs) {
+      if (f.mode === "fallback" && !f.fbConfirmed) { f.stat = "لم يُطبَّق: لم تؤكد مراجعة نتائج الطريقة الاحتياطية"; continue; }
+      const match = matcher(), hasTyped = f.items.some(i => i.priceType !== "unknown"), offers = []; let skipped = 0, heldN = 0, unm = 0;
+      for (const i of f.items) {
+        if (i.price == null) continue;
+        if (!(i.priceType === ptype || (i.priceType === "unknown" && !hasTyped))) { skipped++; continue; }
+        const medId = match(i.name);
+        if (i.warn.length && !(i.sel && medId)) { held.push({ ...i, reasons: i.warn, file: f.name }); heldN++; continue; }
+        if (medId) offers.push({ ...i, medId, file: f.name }); else { unmatched.push({ ...i, file: f.name }); unm++; }
+      }
+      try {
+        const r = await applyOffers(offers, ptype, false);
+        f.applied = true; totApplied += offers.length; totChanged += r.changed; r.review.forEach(n => review.push(n));
+        f.stat = `طُبّق ${offers.length} سعر · تغيّر سعر الشراء لـ ${r.changed} دواء · غير مطابق ${unm} · محجوز بتحذير ${heldN}${skipped ? " · تجاهل أسعار نوع آخر " + skipped : ""}`;
+      } catch (e) { f.stat = "❌ تعذر التطبيق، لم يتغير شيء مؤكد: " + (e.code || e.message); }
+    }
+  } finally { busy = false; }
+  renderFiles(); renderPreview(); renderHeld(); renderReport(review); refreshBtn();
+  toast(`تم: تحديث ${totChanged} سعر شراء` + (held.length ? ` · ${held.length} محجوز بتحذير` : "") + (unmatched.length ? ` · ${unmatched.length} لم يطابق` : ""));
+};
 
 // ---------- المطابقة الصارمة (اسم مطابق تماماً أو اسم بديل معتمد فقط) ----------
 function matcher() {
@@ -340,34 +592,6 @@ async function applyOffers(offers, ptype, saveAlias) {
   return { changed, review };
 }
 
-// ---------- زر واحد: قراءة + تحليل + تحديث ----------
-$("#update").onclick = async () => {
-  if (busy) return;
-  if (!wUrl()) return toast("الوسيط غير مربوط بعد (ضع رابطه في config.js)");
-  if (!meds.length) return toast("لا توجد أدوية مسجلة بالباركود لتحديث أسعارها");
-  busy = true; refreshBtn(); renderFiles(); unmatched = [];
-  const ptype = $("#ptype").value; let stopAll = false, tot = { applied: 0, changed: 0, skippedType: 0 }; const review = [];
-  for (const f of files.filter(x => x.status === "ready" && !x.applied)) {
-    if (stopAll) break;
-    try { await analyze(f); }
-    catch (e) { f.ai = "error"; f.msg = aiErr(e) + " — لم يُحدَّث شيء من هذا الملف"; if (e.message === "RATE") stopAll = true; renderFiles(); continue; }
-    try {
-      const match = matcher(), hasTyped = f.items.some(i => i.priceType !== "unknown"), offers = []; let skipped = 0, noPrice = 0;
-      for (const i of f.items) {
-        if (i.price == null) { noPrice++; continue; }
-        if (!(i.priceType === ptype || (i.priceType === "unknown" && !hasTyped))) { skipped++; continue; }
-        const medId = match(i.name);
-        if (medId) offers.push({ ...i, medId, file: f.name }); else unmatched.push({ ...i, file: f.name });
-      }
-      const r = await applyOffers(offers, ptype, false);
-      f.applied = true; tot.applied += offers.length; tot.changed += r.changed; r.review.forEach(n => review.push(n));
-      f.stat = `${f.items.length} صف مفهوم · طُبّق ${offers.length} سعر · تغيّر سعر الشراء لـ ${r.changed} دواء · غير مطابق ${f.items.filter(i => i.price != null).length - offers.length - skipped}${skipped ? " · تجاهل أسعار نوع آخر " + skipped : ""}${noPrice ? " · بلا سعر " + noPrice : ""}`;
-    } catch (e) { f.ai = "error"; f.msg = "تعذر التطبيق، لم يتغير شيء مؤكد: " + (e.code || e.message); }
-    renderFiles();
-  }
-  busy = false; refreshBtn(); renderFiles(); renderReport(review);
-  toast(`انتهى: تحديث ${tot.changed} سعر شراء` + (unmatched.length ? ` · ${unmatched.length} صف لم يطابق أي دواء مسجل` : ""));
-};
 
 // ---------- التقرير والربط اليدوي للأسماء ----------
 function renderReport(review) {
