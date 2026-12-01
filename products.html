@@ -39,7 +39,7 @@ nav a.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
 .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#E3EFEC;color:var(--pri);margin-inline-start:4px}
 .badge.warn{background:#FBEBCF;color:#7a4d00}
 .badge.bad{background:#F6DAD7;color:var(--bad)}
-dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
+dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink);max-height:92vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 
 body{padding-bottom:24px}
@@ -111,6 +111,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.25)}
     <label>الباركود</label>
     <div class="row"><input id="pCode" inputmode="numeric" dir="ltr" style="margin:4px 0 0"><button class="btn ghost" id="pLook" style="white-space:nowrap;margin-top:4px">🔎 اسم</button></div>
     <p class="mut" id="lookNote" style="margin-top:4px"></p>
+    <div id="candBox"></div>
+    <div id="extLinks"></div>
     <label>الاسم *</label><input id="pName">
     <label>سعر الشراء (SDG) *</label><input id="pCost" type="number" inputmode="decimal" min="0">
     <p class="mut" id="salePrev" style="margin-top:4px"></p>
@@ -276,25 +278,82 @@ async function openScanner() {
 async function closeScanner() { try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {} scanner = null; if ($("#scanD").open) $("#scanD").close(); }
 $("#pScan").onclick = () => { unlockAudio(); openScanner(); }; $("#scanX").onclick = closeScanner; $("#scanD").addEventListener("cancel", closeScanner);
 
-// ---------- البحث عن اسم الدواء من الإنترنت (عبر الوسيط) ----------
-async function lookupByCode(code) {
-  const c = String(code).replace(/\D/g, ""); if (c.length < 6) return null;
-  const url = wUrl(); if (!url) throw new Error("NOURL");
-  const tok = await auth.currentUser.getIdToken();
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ lookup: c }) });
-  const j = await r.json(); return j.name ? { name: j.name, source: j.source } : null;
+// ---------- البحث عن اسم الدواء في كل المنصات المتاحة (بالتوازي) ----------
+const norm2 = x => String(x || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, " ").trim();
+async function jget(url, ms = 7000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { signal: ac.signal }); return r.ok ? await r.json() : null; } catch (_) { return null; } finally { clearTimeout(t); }
 }
+function codeVariants(code) {                         // EAN-13 / UPC-A / GTIN-14 تُجرَّب كلها
+  const c = String(code).replace(/\D/g, ""), v = new Set([c, stripZ(c)]);
+  if (c.length === 12) v.add("0" + c);
+  if (c.length === 13 && c[0] === "0") v.add(c.slice(1));
+  if (c.length === 14 && c[0] === "0") v.add(c.slice(1));
+  return [...v].filter(x => x.length >= 6);
+}
+const FACTS = [["Open Food Facts", "world.openfoodfacts.org"], ["Open Products Facts", "world.openproductsfacts.org"], ["Open Beauty Facts", "world.openbeautyfacts.org"], ["Open Pet Food Facts", "world.openpetfoodfacts.org"]];
+async function fromFacts(c) {
+  const res = await Promise.all(FACTS.map(async ([label, host]) => {
+    const j = await jget(`https://${host}/api/v2/product/${c}.json?fields=product_name,product_name_ar,product_name_en,generic_name,brands,quantity`);
+    if (!j || j.status !== 1 || !j.product) return [];
+    const p = j.product, nm = [p.brands, p.product_name || p.product_name_ar || p.product_name_en || p.generic_name, p.quantity].filter(Boolean).join(" ").trim();
+    return nm ? [{ name: nm, source: label }] : [];
+  }));
+  return res.flat();
+}
+async function fromUPCitemdb(c) {
+  const j = await jget(`https://api.upcitemdb.com/prod/trial/lookup?upc=${c}`);
+  const it = j && j.items && j.items[0]; return it && it.title ? [{ name: it.title, source: "UPCitemdb" }] : [];
+}
+async function fromOpenFDA(c) {                       // أدوية أمريكية: UPC-A يبدأ بـ 3 ثم رمز NDC من 10 أرقام
+  if (!/^3\d{11}$/.test(c)) return [];
+  const d = c.slice(1, 11), forms = [`${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}`, `${d.slice(0, 5)}-${d.slice(5, 8)}-${d.slice(8)}`, `${d.slice(0, 5)}-${d.slice(5, 9)}-${d.slice(9)}`];
+  const res = await Promise.all(forms.map(async f => {
+    const j = await jget(`https://api.fda.gov/drug/ndc.json?search=packaging.package_ndc:%22${f}%22&limit=1`);
+    const x = j && j.results && j.results[0]; if (!x) return [];
+    const ing = (x.active_ingredients || []).map(a => `${a.name} ${a.strength}`).join(" / ");
+    return [{ name: [x.brand_name, ing, x.dosage_form].filter(Boolean).join(" "), source: "openFDA" }];
+  }));
+  return res.flat();
+}
+async function fromWorker(c) {                         // الوسيط (إن كان مربوطاً): مصادره الخاصة
+  const url = wUrl(); if (!url) return [];
+  try {
+    const tok = await auth.currentUser.getIdToken();
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ lookup: c }) });
+    const j = await r.json(); return j && j.name ? [{ name: j.name, source: j.source || "الوسيط" }] : [];
+  } catch (_) { return []; }
+}
+async function lookupAll(code) {
+  const vs = codeVariants(code).slice(0, 3); if (!vs.length) return [];
+  const jobs = [fromWorker(vs[0])]; vs.forEach(v => jobs.push(fromFacts(v), fromUPCitemdb(v), fromOpenFDA(v)));
+  const all = (await Promise.all(jobs.map(p => p.catch(() => [])))).flat(), map = new Map();
+  for (const x of all) {
+    const nm = String(x.name || "").replace(/\s+/g, " ").trim(); if (nm.length < 3) continue;
+    const k = norm2(nm), e = map.get(k) || { name: nm, sources: new Set() }; e.sources.add(x.source); map.set(k, e);
+  }
+  return [...map.values()].map(e => ({ name: e.name, sources: [...e.sources], n: e.sources.size })).sort((a, b) => b.n - a.n || a.name.length - b.name.length);   // ما تتفق عليه مصادر أكثر أولاً
+}
+const extLinks = code => {
+  const c = encodeURIComponent(String(code || "").replace(/\D/g, "")); if (!c) return "";
+  const L = [["Google", `https://www.google.com/search?q=${c}`], ["Barcode Lookup", `https://www.barcodelookup.com/${c}`], ["UPCitemdb", `https://www.upcitemdb.com/upc/${c}`], ["EAN-Search", `https://www.ean-search.org/?q=${c}`], ["Go-UPC", `https://go-upc.com/search?q=${c}`]];
+  return `<div class="mut" style="margin-top:8px">بحث يدوي في منصات أخرى:</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${L.map(([n, u]) => `<a class="btn ghost qb" href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>`;
+};
+let candList = [];
 async function lookupName() {
   const code = $("#pCode").value.trim();
   if (code.replace(/\D/g, "").length < 6) return ($("#lookNote").textContent = "اكتب أو امسح باركوداً صالحاً أولاً");
-  $("#lookNote").textContent = "جارٍ البحث عن الاسم في الإنترنت...";
-  try {
-    const r = await lookupByCode(code);
-    if (r) { if (!$("#pName").value.trim()) $("#pName").value = r.name; $("#lookNote").textContent = "✅ وُجد الاسم (" + r.source + "). راجعه قبل الحفظ."; }
-    else $("#lookNote").textContent = "لم يُعثر على الاسم في قواعد الباركود المجانية. اكتبه مرة واحدة وسيُحفظ لكل المبيعات القادمة.";
-  } catch (e) { $("#lookNote").textContent = e.message === "NOURL" ? "البحث التلقائي غير مفعّل: الوسيط غير مربوط (config.js). اكتب الاسم يدوياً." : "تعذر البحث. اكتب الاسم يدوياً."; }
+  $("#lookNote").innerHTML = '<span class="pulse"></span>أبحث في عدة منصات...'; $("#candBox").innerHTML = ""; $("#extLinks").innerHTML = extLinks(code);
+  const cs = await lookupAll(code); candList = cs;
+  if (!cs.length) { $("#lookNote").textContent = "لم يُعثر على اسم في أي منصة مفتوحة (أغلبها للأغذية والمنتجات العامة). جرّب الروابط أدناه، أو اكتب الاسم مرة واحدة وسيُحفظ."; return; }
+  if (!$("#pName").value.trim()) $("#pName").value = cs[0].name;
+  $("#lookNote").textContent = `✅ وُجد ${cs.length} اسم. وُضع الأول في الحقل، واضغط اسماً آخر لاستبداله. راجعه قبل الحفظ.`;
+  $("#candBox").innerHTML = cs.slice(0, 6).map((c, i) => `<button class="btn ghost" data-nm="${i}" style="display:block;width:100%;text-align:start;margin-top:6px;font-weight:500">${esc(c.name)}<br><span class="mut">${esc(c.sources.join(" · "))}${c.n > 1 ? " · ✔ اتفقت " + c.n + " مصادر" : ""}</span></button>`).join("");
 }
+$("#candBox").onclick = e => { const b = e.target.closest("[data-nm]"); if (b && candList[+b.dataset.nm]) $("#pName").value = candList[+b.dataset.nm].name; };
+$("#pCode").oninput = () => { $("#extLinks").innerHTML = extLinks($("#pCode").value); };
 $("#pLook").onclick = lookupName;
+
 
 // ---------- باركود جديد: ربطه بدواء بلا باركود (مع تأكيد الذكاء الاصطناعي) أو تسجيل دواء جديد ----------
 function handleNewCode(code) {
@@ -317,10 +376,10 @@ function handleNewCode(code) {
   (async () => {
     const note = $("#lkNote");
     try {
-      const r = await lookupByCode(code);
-      if (!r) { note.textContent = "لم يُعثر على اسم في الإنترنت. اختر الدواء يدوياً."; return; }
-      note.innerHTML = "الاسم في الإنترنت: <b>" + esc(r.name) + "</b>";
-      const res = await callAI([{ role: "system", content: 'You match a product name found online to a list of pharmacy items. Return ONLY JSON {"index": number|null}. Choose an index only if it is clearly the same product (same brand, strength and form). Otherwise null. Never guess.' }, { role: "user", content: JSON.stringify({ found: r.name, items: noBc.map((x, i) => ({ i, name: x.name })) }) }]);
+      const cs = await lookupAll(code);
+      if (!cs.length) { note.textContent = "لم يُعثر على اسم في أي منصة مفتوحة. اختر الدواء يدوياً."; return; }
+      note.innerHTML = "الأسماء في الإنترنت: " + cs.slice(0, 3).map(c => "<b>" + esc(c.name) + "</b>").join(" · ");
+      const res = await callAI([{ role: "system", content: 'You match product names found online (from several sources) to a list of pharmacy items. Return ONLY JSON {"index": number|null}. Choose an index only if it is clearly the same product (same brand, strength and form). Otherwise null. Never guess.' }, { role: "user", content: JSON.stringify({ found: cs.slice(0, 3).map(c => c.name), items: noBc.map((x, i) => ({ i, name: x.name })) }) }]);
       const x = noBc[res.index];
       if (x) { $("#lkSel").value = x.id; note.innerHTML += `<br>🤖 اقتراح الذكاء الاصطناعي: <b>${esc(x.name)}</b> — تأكد قبل الربط`; }
       else note.innerHTML += "<br>🤖 لا يوجد تطابق مؤكد مع الأدوية بلا باركود.";
@@ -337,6 +396,7 @@ function openProduct(m) {
   $("#pName").value = m.name || ""; $("#pCode").value = m.barcode || ""; $("#pCost").value = m.costPrice ?? "";
   $("#pStock").value = m.stock ?? 0; $("#pSup").value = m.supplierId || ""; $("#pExp").value = m.expiry || "";
   $("#lookNote").textContent = editing && !m.barcode ? "هذا الدواء بلا باركود: امسح علبته من زر «امسح باركود» ليُربط." : "";
+  $("#candBox").innerHTML = ""; $("#extLinks").innerHTML = extLinks(m.barcode); candList = [];
   $("#pDel").classList.toggle("hide", !editing); prev(); $("#pD").showModal();
   if (!editing && m.barcode) lookupName(); else setTimeout(() => (m.name ? $("#pCost") : $("#pName")).focus(), 150);
 }
